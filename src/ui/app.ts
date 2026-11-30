@@ -3,7 +3,7 @@
 import { colorHex } from '../colors.ts';
 import { todayKey } from '../dates.ts';
 import type { SyncEngine } from '../sync.ts';
-import { counts, inboxProject, projectRows, projectTree, todayRows } from '../views.ts';
+import { counts, inboxProject, projectRows, projectTree, todayRows, upcomingRows } from '../views.ts';
 import type { Row } from '../views.ts';
 import { clear, closest, h } from './dom.ts';
 import { KeyedList } from './list.ts';
@@ -11,7 +11,7 @@ import type { Keyed } from './list.ts';
 import { buildRow, dot, toModels } from './rows.ts';
 import type { RowModel } from './rows.ts';
 
-type Route = { name: 'today' } | { name: 'inbox' } | { name: 'project'; id: string };
+type Route = { name: 'today' } | { name: 'upcoming' } | { name: 'inbox' } | { name: 'project'; id: string };
 
 interface NavModel extends Keyed {
   href: string;
@@ -31,6 +31,7 @@ function parseRoute(hash: string): Route {
   const m = /^#\/project\/([^/?]+)/.exec(hash);
   if (m) return { name: 'project', id: decodeURIComponent(m[1]) };
   if (hash === '#/inbox') return { name: 'inbox' };
+  if (hash === '#/upcoming') return { name: 'upcoming' };
   return { name: 'today' };
 }
 
@@ -127,6 +128,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     // Sidebar
     const nav: NavModel[] = [
       navModel('today', '#/today', 'Today', '#058527', c.today, 0, route.name === 'today'),
+      navModel('upcoming', '#/upcoming', 'Upcoming', '#692fc2', 0, 0, route.name === 'upcoming'),
       navModel('inbox', '#/inbox', 'Inbox', '#246fe0', inbox ? c.byProject[inbox.id] || 0 : 0, 0, route.name === 'inbox'),
       { key: 'h:projects', sig: 'h', href: '', label: 'Projects', color: '', count: 0, depth: 0, active: false, heading: true },
     ];
@@ -158,6 +160,9 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     let emptyText = 'Nothing due today. Enjoy your day.';
     if (route.name === 'today') {
       rows = todayRows(st, engine.hidden, today);
+    } else if (route.name === 'upcoming') {
+      heading = 'Upcoming';
+      rows = upcomingRows(st, engine.hidden, today);
     } else {
       const pid = route.name === 'inbox' ? (inbox ? inbox.id : '') : route.id;
       const p = st.projects[pid];

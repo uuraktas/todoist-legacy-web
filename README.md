@@ -4,7 +4,7 @@ A lightweight Todoist web client built for a **1st-gen iPad Air (iOS 12.5.8, Saf
 official app and web app no longer work. It is a static site with no backend: it talks to the Todoist API
 directly, using your personal API token.
 
-- Views: **Today** (overdue + today), **Inbox**, and every project (with sections and indented subtasks).
+- Views: **Today** (overdue + today), **Upcoming** (overdue, then by day; the next 7 days always shown), **Inbox**, and every project (with sections and indented subtasks).
 - **Quick Add** with Todoist's natural-language parsing (`Buy milk tomorrow 9am p1`), plus a project picker
   (defaults to the project you are viewing; a typed `#Project` wins) and an optional description field.
 - Big touch-friendly checkboxes. Completion is optimistic and rolls back if Todoist rejects it.
@@ -84,4 +84,4 @@ next launch.
 | `src/ui/` | Plain DOM. `KeyedList` rebuilds only the rows whose display signature changed. |
 | `sw/sw.ts` | Cache-first app shell; requests to other origins are never intercepted. |
 
-Phase 2 ideas (not built yet): editing tasks, Upcoming view, labels view, offline command queue, dark mode.
+Phase 2 ideas (not built yet): editing tasks, labels view, offline command queue, dark mode.

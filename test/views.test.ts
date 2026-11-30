@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState } from '../src/store.ts';
-import { counts, projectRows, projectTree, todayRows } from '../src/views.ts';
+import { counts, projectRows, projectTree, todayRows, upcomingRows } from '../src/views.ts';
 import type { Item } from '../src/types.ts';
 import { item } from './fixtures.ts';
 
@@ -52,4 +52,27 @@ test('sidebar tree and counts', () => {
   const c = counts(s, {}, T);
   assert.equal(c.today, 1);
   assert.deepEqual(projectTree(s, c.byProject).map((e) => [e.project.id, e.depth, e.count]), [['p2', 0, 0], ['p3', 1, 1]]);
+});
+
+test('upcoming: overdue, the next 7 days always, later days only when they have tasks', () => {
+  const s = state([
+    item('late', { due: { date: '2026-11-20' } }),
+    item('tue', { due: { date: '2026-12-01T10:00:00' } }),
+    item('wed', { due: { date: '2026-12-02' } }),
+    item('far', { due: { date: '2027-01-15' } }),
+    item('farChild', { due: { date: '2027-01-20' }, parent_id: 'far' }),
+    item('nodate'),
+  ]);
+  const rows = upcomingRows(s, {}, T);
+  assert.deepEqual(keys(rows), [
+    'h:overdue', 'late',
+    'd:2026-11-30', 'd:2026-12-01', 'tue', 'd:2026-12-02', 'wed',
+    'd:2026-12-03', 'd:2026-12-04', 'd:2026-12-05', 'd:2026-12-06',
+    'd:2027-01-15', 'far', 'farChild',
+  ]);
+  const titles = rows.filter((r) => r.kind === 'header').map((r) => (r as { title: string }).title);
+  assert.equal(titles[1], 'Today · Mon 30 Nov');
+  assert.equal(titles[2], 'Tomorrow · Tue 1 Dec');
+  assert.equal(titles[3], 'Wed 2 Dec');
+  assert.equal(titles[titles.length - 1], 'Fri 15 Jan 2027');
 });

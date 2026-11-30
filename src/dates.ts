@@ -76,3 +76,10 @@ export function formatDayHeading(key: string): string {
   const d = keyToDate(key);
   return WEEKDAYS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
 }
+
+/** The day `n` days after `key` (n may be negative). */
+export function addDays(key: string, n: number): string {
+  const d = keyToDate(key);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}

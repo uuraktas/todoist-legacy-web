@@ -1,5 +1,5 @@
 // Pure selectors that turn the cache into flat lists of rows for the UI.
-import { formatDayHeading, parseDue } from './dates.ts';
+import { addDays, daysBetween, formatDayHeading, parseDue } from './dates.ts';
 import type { DueInfo } from './dates.ts';
 import type { CacheState, Item, Project } from './types.ts';
 
@@ -81,13 +81,13 @@ export function inboxProject(state: CacheState): Project | null {
   return null;
 }
 
-/** Today view: overdue tasks, then tasks due today. */
-export function todayRows(state: CacheState, hidden: Hidden, today: string): Row[] {
+/** Dated tasks matching `include`, as a tree ordered by day, time, priority, then manual order. */
+function datedTree(state: CacheState, hidden: Hidden, include: (d: DueInfo) => boolean): TaskRow[] {
   const due: Record<string, DueInfo | null> = {};
   const items = visibleItems(state, hidden, (it) => {
     const d = parseDue(it.due);
     due[it.id] = d;
-    return !!d && d.key <= today;
+    return !!d && include(d);
   });
   const cmp = (a: Item, b: Item): number => {
     const da = due[a.id] as DueInfo, db = due[b.id] as DueInfo;
@@ -98,7 +98,12 @@ export function todayRows(state: CacheState, hidden: Hidden, today: string): Row
     if (a.day_order !== b.day_order) return a.day_order - b.day_order;
     return a.child_order - b.child_order;
   };
-  const rows = treeRows(items, cmp, true, due);
+  return treeRows(items, cmp, true, due);
+}
+
+/** Today view: overdue tasks, then tasks due today. */
+export function todayRows(state: CacheState, hidden: Hidden, today: string): Row[] {
+  const rows = datedTree(state, hidden, (d) => d.key <= today);
   // The tree keeps subtasks with their parent; group by the root's day.
   const out: Row[] = [];
   let group = '';
@@ -116,6 +121,49 @@ export function todayRows(state: CacheState, hidden: Hidden, today: string): Row
     }
     out.push(r);
   }
+  return out;
+}
+
+function dayTitle(key: string, today: string): string {
+  const diff = daysBetween(today, key);
+  const base = formatDayHeading(key) + (key.slice(0, 4) !== today.slice(0, 4) ? ' ' + key.slice(0, 4) : '');
+  return diff === 0 ? 'Today · ' + base : diff === 1 ? 'Tomorrow · ' + base : base;
+}
+
+/**
+ * Upcoming view: overdue, then one group per day. The first `alwaysDays` days (from today) are always
+ * shown so the week is visible even when empty; later days appear only when they have tasks.
+ */
+export function upcomingRows(state: CacheState, hidden: Hidden, today: string, alwaysDays = 7): Row[] {
+  const rows = datedTree(state, hidden, () => true);
+  const fixed: string[] = [];
+  for (let i = 0; i < alwaysDays; i++) fixed.push(addDays(today, i));
+  let nextFixed = 0;
+  const out: Row[] = [];
+  const header = (key: string) => out.push({ kind: 'header', key: 'd:' + key, title: dayTitle(key, today) });
+  // Emit empty fixed days that come before `key`.
+  const fillUntil = (key: string) => {
+    while (nextFixed < fixed.length && fixed[nextFixed] < key) header(fixed[nextFixed++]);
+  };
+  let group = '';
+  for (const r of rows) {
+    if (r.depth === 0) {
+      const key = (r.due as DueInfo).key;
+      const g = key < today ? 'overdue' : key;
+      if (g !== group) {
+        group = g;
+        if (g === 'overdue') {
+          out.push({ kind: 'header', key: 'h:overdue', title: 'Overdue', tone: 'overdue' });
+        } else {
+          fillUntil(g);
+          if (fixed[nextFixed] === g) nextFixed++;
+          header(g);
+        }
+      }
+    }
+    out.push(r);
+  }
+  fillUntil('9999-99-99');
   return out;
 }
 
