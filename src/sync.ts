@@ -25,6 +25,8 @@ export interface AddContext {
   projectId?: string;
   /** In the Today view, tasks without a date get "today". */
   today?: boolean;
+  /** Set as the task description (Quick Add has no field for it). */
+  description?: string;
 }
 
 const COMPLETE_HIDE_DELAY_MS = 350;
@@ -267,8 +269,12 @@ export class SyncEngine {
         if (ctx.projectId && ctx.projectId !== item.project_id && landed && landed.inbox_project) {
           cmds.push({ type: 'item_move', uuid: api.uuid(), args: { id: item.id, project_id: ctx.projectId } });
         }
-        if (ctx.today && !item.due) {
-          cmds.push({ type: 'item_update', uuid: api.uuid(), args: { id: item.id, due: { string: 'today' } } });
+        const update: Record<string, unknown> = {};
+        if (ctx.today && !item.due) update.due = { string: 'today' };
+        if (ctx.description) update.description = ctx.description;
+        if (update.due || update.description) {
+          update.id = item.id;
+          cmds.push({ type: 'item_update', uuid: api.uuid(), args: update });
         }
         try {
           const res = await this.roundTrip(cmds);

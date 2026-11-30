@@ -150,10 +150,50 @@ a { touch-action: manipulation; }
 
 .addbar {
   -webkit-flex: none; flex: none;
-  display: -webkit-flex; display: flex;
-  padding: 4px var(--pad) 12px;
+  padding: 4px var(--pad) 6px;
   border-bottom: 1px solid var(--line);
 }
+.add-row { display: -webkit-flex; display: flex; }
+.add-opts {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center;
+  margin-top: 4px;
+}
+.add-project {
+  height: 44px;
+  max-width: 50%;
+  margin-right: 8px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #d8d8d8;
+  border-radius: 8px;
+  /* Custom arrow: -webkit-appearance none removes iOS's native styling */
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23808080'/%3E%3C/svg%3E") no-repeat right 10px center;
+  font-size: 16px;
+  color: var(--text);
+  -webkit-appearance: none;
+}
+.chip-btn {
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+}
+.add-desc {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #d8d8d8;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+  -webkit-appearance: none;
+}
+.add-desc:focus { outline: none; border-color: #999; }
 .add-input {
   -webkit-flex: 1; flex: 1;
   min-width: 0;

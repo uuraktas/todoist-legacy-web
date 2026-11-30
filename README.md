@@ -5,7 +5,8 @@ official app and web app no longer work. It is a static site with no backend: it
 directly, using your personal API token.
 
 - Views: **Today** (overdue + today), **Inbox**, and every project (with sections and indented subtasks).
-- **Quick Add** with Todoist's natural-language parsing: `Buy milk tomorrow 9am #Home p1`.
+- **Quick Add** with Todoist's natural-language parsing (`Buy milk tomorrow 9am p1`), plus a project picker
+  (defaults to the project you are viewing; a typed `#Project` wins) and an optional description field.
 - Big touch-friendly checkboxes. Completion is optimistic and rolls back if Todoist rejects it.
 - Starts instantly from a `localStorage` cache, then syncs incrementally in the background (Sync API v1).
   Also syncs on refresh, when the app comes back to the foreground, and every 5 minutes.
