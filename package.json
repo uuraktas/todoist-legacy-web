@@ -2,6 +2,7 @@
   "name": "todoist-lite",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Lightweight Todoist web client for old iPads (Safari 12 / iOS 12)",
   "type": "module",
   "scripts": {
