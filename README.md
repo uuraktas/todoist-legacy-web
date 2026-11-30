@@ -48,7 +48,7 @@ Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A na
 ## Quick start
 
 1. Get your API token: Todoist → **Settings → Integrations → Developer**.
-2. Open the app on the iPad (host it yourself, see [Hosting](#hosting), or `npm run dev` for a quick try).
+2. Open **https://uuraktas.github.io/todoist-legacy-web/** in Safari on the iPad (or host your own, see [Hosting](#hosting)).
 3. Paste the token. Optionally tap Share → **Add to Home Screen**. The Home Screen copy has its own storage, so you paste the token once more there.
 
 Getting a 40-character token onto an old iPad is the hardest part. AirDrop a note to yourself, or use iCloud Notes and
@@ -107,7 +107,8 @@ Needs Node 22.18+. To debug on the device, use Safari's **Develop** menu on a Ma
 `dist/` is a plain static site with relative paths, so a domain root or a sub-path both work. It needs HTTPS for the
 service worker and a proper Home Screen install.
 
-- **GitHub Pages**: publish `dist/` (`.nojekyll` is included).
+- **GitHub Pages**: `.github/workflows/pages.yml` tests, builds and deploys on every push to `main`. In a fork, set
+  Settings → Pages → Source to **GitHub Actions**.
 - **Cloudflare Pages**: build command `npm run build`, output `dist`. `public/_headers` sets `no-cache` on `index.html`
   and `sw.js`, and long-lived caching on the hashed `assets/`.
 
