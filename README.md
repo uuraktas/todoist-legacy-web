@@ -73,6 +73,8 @@ The token stays in `localStorage` and only ever goes to `api.todoist.com`. There
   isn't redrawing a 200-task list on every sync.
 - **Service worker** (`sw/sw.ts`): cache-first for the app shell. Requests to other origins aren't intercepted, so API
   responses are never cached there.
+- **Updates** (`src/update.ts`): iOS 12 rarely relaunches a Home Screen app, so the app checks for a new version each
+  time it comes to the foreground and reloads once it's installed. If you're mid-typing, it waits until you leave the app.
 - **Security**: `src/api.ts` refuses to send the token anywhere but `https://api.todoist.com`. The CSP's
   `connect-src` says the same. Task text only ever reaches the DOM as text nodes, never `innerHTML`.
 

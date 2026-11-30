@@ -3,6 +3,7 @@ import { clearAll, loadState, loadToken } from './store.ts';
 import { SyncEngine } from './sync.ts';
 import { mountApp } from './ui/app.ts';
 import { showLogin } from './ui/login.ts';
+import { registerServiceWorker } from './update.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 // iOS only applies :active styles when a touchstart listener exists.
@@ -36,7 +37,5 @@ if (token) {
 
 // Service workers need a secure context, so this is a no-op over http://<LAN IP> in dev.
 if (!__DEV__ && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => undefined);
-  });
+  window.addEventListener('load', registerServiceWorker);
 }
