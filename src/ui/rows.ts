@@ -30,6 +30,7 @@ export interface HeaderModel {
   sig: string;
   title: string;
   tone: string;
+  day: string;
 }
 
 export type RowModel = TaskModel | HeaderModel;
@@ -59,7 +60,10 @@ export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
   for (const id in ctx.state.labels) labelColor[ctx.state.labels[id].name] = tint(colorHex(ctx.state.labels[id].color));
   for (const r of rows) {
     if (r.kind === 'header') {
-      out.push({ kind: 'header', key: r.key, sig: r.title + '|' + (r.tone || ''), title: r.title, tone: r.tone || '' });
+      out.push({
+        kind: 'header', key: r.key, sig: r.title + '|' + (r.tone || '') + '|' + (r.day || ''),
+        title: r.title, tone: r.tone || '', day: r.day || '',
+      });
       continue;
     }
     const it = r.item;
@@ -94,7 +98,7 @@ export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
 
 export function buildRow(m: RowModel): HTMLElement {
   if (m.kind === 'header') {
-    return h('div', { class: 'sect' + (m.tone ? ' ' + m.tone : ''), role: 'heading', 'aria-level': 2 }, m.title);
+    return h('div', { class: 'sect' + (m.tone ? ' ' + m.tone : ''), role: 'heading', 'aria-level': 2, 'data-day': m.day || null }, m.title);
   }
   const el = h(
     'div',

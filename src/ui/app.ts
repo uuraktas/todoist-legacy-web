@@ -8,6 +8,7 @@ import type { Row } from '../views.ts';
 import { clear, closest, h } from './dom.ts';
 import { KeyedList } from './list.ts';
 import type { Keyed } from './list.ts';
+import { enableDayDrag } from './drag.ts';
 import { openEditor } from './editor.ts';
 import { openSettings } from './settings.ts';
 import { buildRow, dot, toModels } from './rows.ts';
@@ -28,6 +29,7 @@ interface NavModel extends Keyed {
 const FOREGROUND_SYNC_AFTER_MS = 15000;
 const PERIODIC_SYNC_MS = 5 * 60 * 1000;
 const TOAST_MS = 5000;
+const UPCOMING_DAYS = 28;
 
 function parseRoute(hash: string): Route {
   const m = /^#\/project\/([^/?]+)/.exec(hash);
@@ -87,6 +89,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('div', { class: 'add-opts' }, projectSelect, descToggle));
   let projectOptionsSig = '';
   let projectOptions: string[][] = [];
+  /** Days always shown in Upcoming; "Show 4 more weeks" extends it. */
+  let upcomingDays = UPCOMING_DAYS;
   /** The open editor or settings panel; only one at a time. */
   let sheet: { close(): void } | null = null;
   const banner = h('div', { class: 'banner', hidden: true },
@@ -94,7 +98,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('button', { class: 'link-btn', type: 'button', 'data-action': 'logout' }, 'Log out'));
   const list = h('div', { class: 'list' });
   const empty = h('div', { class: 'empty', hidden: true });
-  const scroller = h('div', { class: 'scroll' }, list, empty);
+  const moreDaysBtn = h('button', { class: 'more-btn', type: 'button', 'data-action': 'more-days', hidden: true }, 'Show 4 more weeks');
+  const scroller = h('div', { class: 'scroll' }, list, moreDaysBtn, empty);
   const main = h('main', { class: 'main' }, topbar, banner, addForm, scroller);
   const layout = h('div', { class: 'layout' }, sidebar, scrim, main);
   const toast = h('div', { class: 'toast', role: 'status', 'data-action': 'dismiss-toast' });
@@ -102,6 +107,13 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   root.appendChild(toast);
 
   const rowsList = new KeyedList<RowModel>(list, buildRow);
+  // Hold a task and drag it onto another day (views with day headers only).
+  const drag = enableDayDrag({
+    list,
+    scroller,
+    enabled: () => route.name === 'today' || route.name === 'upcoming',
+    onDrop: (id, day) => engine.reschedule(id, day),
+  });
   const navKeyed = new KeyedList<NavModel>(navList, buildNav);
 
   function buildNav(m: NavModel): HTMLElement {
@@ -173,7 +185,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       rows = todayRows(st, engine.hidden, today);
     } else if (route.name === 'upcoming') {
       heading = 'Upcoming';
-      rows = upcomingRows(st, engine.hidden, today);
+      rows = upcomingRows(st, engine.hidden, today, upcomingDays);
     } else {
       const pid = route.name === 'inbox' ? (inbox ? inbox.id : '') : route.id;
       const p = st.projects[pid];
@@ -189,6 +201,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     rowsList.update(toModels(rows, {
       state: st, completing: engine.completing, today, nowMinutes: now.getHours() * 60 + now.getMinutes(),
     }));
+    moreDaysBtn.hidden = route.name !== 'upcoming';
     empty.hidden = rows.length > 0;
     if (!rows.length) empty.textContent = emptyText;
 
@@ -245,6 +258,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
 
   // --- events ---
   function onClick(e: Event): void {
+    // The tap that ends a drag isn't a click on the task under the finger.
+    if (drag.justDragged() && list.contains(e.target as Node)) return;
     const check = closest(e.target, '.check');
     if (check && list.contains(check)) {
       const id = check.getAttribute('data-id');
@@ -289,6 +304,10 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
         break;
       case 'close-drawer':
         setDrawer(false);
+        break;
+      case 'more-days':
+        upcomingDays += UPCOMING_DAYS;
+        render();
         break;
       case 'clear-add':
         clearAdd();
@@ -336,6 +355,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
 
   function onHashChange(): void {
     route = parseRoute(location.hash);
+    if (route.name !== 'upcoming') upcomingDays = UPCOMING_DAYS;
     setDrawer(false);
     if (sheet) sheet.close();
     projectSelect.value = defaultProjectId();

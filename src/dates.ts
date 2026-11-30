@@ -83,3 +83,23 @@ export function addDays(key: string, n: number): string {
   d.setDate(d.getDate() + n);
   return dayKey(d);
 }
+
+/**
+ * The `due.date` string for moving a task to `day` (YYYY-MM-DD), keeping its time of day:
+ * all-day stays all-day, floating times stay floating, and fixed (UTC, "...Z") times keep the
+ * same local wall-clock time on the new day.
+ */
+export function dueDateOnDay(due: Due | null | undefined, day: string): string {
+  const info = parseDue(due);
+  if (!info || !info.hasTime) return day;
+  const hh = Math.floor(info.minutes / 60);
+  const mm = info.minutes % 60;
+  if (due && /Z$/.test(due.date)) {
+    const d = new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), hh, mm);
+    return (
+      d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) +
+      'T' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':00.000000Z'
+    );
+  }
+  return day + 'T' + pad(hh) + ':' + pad(mm) + ':00.000000';
+}

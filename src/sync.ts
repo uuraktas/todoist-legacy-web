@@ -2,6 +2,7 @@
 // each request uses the token returned by the previous one. Commands queued while a request is in
 // flight are batched into the next request, which also returns the incremental changes.
 import * as api from './api.ts';
+import { dueDateOnDay, parseDue } from './dates.ts';
 import { ApiError } from './api.ts';
 import { applySync, descendantIds, emptyState, removeItemTree, saveState, upsertItem } from './store.ts';
 import type { CacheState, Command, CommandError, Item, SyncResponse } from './types.ts';
@@ -353,10 +354,45 @@ export class SyncEngine {
       }
     }
     if (!cmds.length) return;
+    this.sendOptimistic(item.content, before, cmds);
+  }
+
+  /**
+   * Move a task to another day (drag and drop), keeping its time of day. For a repeating task the
+   * repeat rule is sent along; if Todoist still drops the repetition, the user is told the rule
+   * so nothing changes silently.
+   */
+  reschedule(id: string, day: string): void {
+    const item = this.state.items[id];
+    if (!item) return;
+    const old = item.due;
+    const info = parseDue(old);
+    if (info && info.key === day) return;
+    const before: Record<string, Item> = { [id]: JSON.parse(JSON.stringify(item)) };
+
+    const date = dueDateOnDay(old, day);
+    const recurring = !!(old && old.is_recurring);
+    const due: Record<string, unknown> = { date };
+    if (old && old.timezone) due.timezone = old.timezone;
+    if (recurring && old) {
+      due.string = old.string;
+      due.is_recurring = true;
+    }
+    item.due = { date, timezone: old ? old.timezone || null : null, string: recurring && old ? old.string : day, is_recurring: recurring };
+
+    const rule = recurring && old ? old.string || '' : '';
+    this.sendOptimistic(item.content, before, [{ type: 'item_update', uuid: api.uuid(), args: { id, due } }], () => {
+      const now = this.state.items[id];
+      if (recurring && now && now.due && !now.due.is_recurring) {
+        this.say('Todoist removed the repeat from “' + now.content + '”. Open it and set the date to “' + rule + '” again.');
+      }
+    });
+  }
+
+  /** Emits the optimistic state, sends `cmds` in one request, and rolls back if any is rejected. */
+  private sendOptimistic(title: string, before: Record<string, Item>, cmds: Command[], onOk?: () => void): void {
     this.scheduleSave();
     this.emit();
-
-    const title = item.content;
     const rollback = (why: string) => {
       for (const a in before) this.state.items[a] = before[a];
       this.scheduleSave();
@@ -372,6 +408,7 @@ export class SyncEngine {
             return;
           }
         }
+        if (onOk) onOk();
       },
       (e) => rollback(errorMessage(e)),
     );

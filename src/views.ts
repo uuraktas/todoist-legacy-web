@@ -19,6 +19,8 @@ export interface HeaderRow {
   title: string;
   /** Visual tone: overdue headers are red. */
   tone?: 'overdue';
+  /** The day (YYYY-MM-DD) this header starts; tasks can be dropped on it. */
+  day?: string;
 }
 
 export type Row = TaskRow | HeaderRow;
@@ -115,12 +117,14 @@ export function todayRows(state: CacheState, hidden: Hidden, today: string): Row
         out.push(
           g === 'overdue'
             ? { kind: 'header', key: 'h:overdue', title: 'Overdue', tone: 'overdue' }
-            : { kind: 'header', key: 'h:today', title: 'Today · ' + formatDayHeading(today) },
+            : { kind: 'header', key: 'h:today', title: 'Today · ' + formatDayHeading(today), day: today },
         );
       }
     }
     out.push(r);
   }
+  // Overdue but nothing due today: still show "Today" so overdue tasks can be dragged onto it.
+  if (group === 'overdue') out.push({ kind: 'header', key: 'h:today', title: 'Today · ' + formatDayHeading(today), day: today });
   return out;
 }
 
@@ -132,15 +136,15 @@ function dayTitle(key: string, today: string): string {
 
 /**
  * Upcoming view: overdue, then one group per day. The first `alwaysDays` days (from today) are always
- * shown so the week is visible even when empty; later days appear only when they have tasks.
+ * shown, even when empty, so there is somewhere to drop tasks; later days appear only with tasks.
  */
-export function upcomingRows(state: CacheState, hidden: Hidden, today: string, alwaysDays = 7): Row[] {
+export function upcomingRows(state: CacheState, hidden: Hidden, today: string, alwaysDays = 28): Row[] {
   const rows = datedTree(state, hidden, () => true);
   const fixed: string[] = [];
   for (let i = 0; i < alwaysDays; i++) fixed.push(addDays(today, i));
   let nextFixed = 0;
   const out: Row[] = [];
-  const header = (key: string) => out.push({ kind: 'header', key: 'd:' + key, title: dayTitle(key, today) });
+  const header = (key: string) => out.push({ kind: 'header', key: 'd:' + key, title: dayTitle(key, today), day: key });
   // Emit empty fixed days that come before `key`.
   const fillUntil = (key: string) => {
     while (nextFixed < fixed.length && fixed[nextFixed] < key) header(fixed[nextFixed++]);

@@ -63,7 +63,7 @@ test('upcoming: overdue, the next 7 days always, later days only when they have 
     item('farChild', { due: { date: '2027-01-20' }, parent_id: 'far' }),
     item('nodate'),
   ]);
-  const rows = upcomingRows(s, {}, T);
+  const rows = upcomingRows(s, {}, T, 7);
   assert.deepEqual(keys(rows), [
     'h:overdue', 'late',
     'd:2026-11-30', 'd:2026-12-01', 'tue', 'd:2026-12-02', 'wed',
@@ -75,4 +75,10 @@ test('upcoming: overdue, the next 7 days always, later days only when they have 
   assert.equal(titles[2], 'Tomorrow · Tue 1 Dec');
   assert.equal(titles[3], 'Wed 2 Dec');
   assert.equal(titles[titles.length - 1], 'Fri 15 Jan 2027');
+});
+
+test('today: a Today header follows Overdue even when nothing is due today (drop target)', () => {
+  const s = state([item('late', { due: { date: '2026-11-20' } })]);
+  assert.deepEqual(keys(todayRows(s, {}, T)), ['h:overdue', 'late', 'h:today']);
+  assert.deepEqual(keys(todayRows(s, { late: true }, T)), [], 'nothing at all: empty, so the empty state shows');
 });

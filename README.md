@@ -38,10 +38,12 @@ Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A na
 
 ## What it does
 
-- **Views**: Today (overdue + today), Upcoming (by day, the next week always shown), Inbox, and every project with
+- **Views**: Today (overdue + today), Upcoming (by day, four weeks at a time), Inbox, and every project with
   sections and indented subtasks
 - **Quick Add**: Todoist parses the text for you (`Buy milk tomorrow 9am p1`). There's also a project picker and a description field
 - **Complete**: big 44 px checkboxes. The task goes away right away and comes back if the API says no
+- **Reschedule**: in Today and Upcoming, hold a task and drag it onto another day. It keeps its time of day, and
+  repeating tasks keep their repeat
 - **Edit**: tap a task to change its text, description, date (`next friday 3pm`, `every monday`), priority or
   project. Only changed fields are sent, so a repeating date stays repeating unless you touch it
 - **Fast start**: renders from a local cache first, then syncs in the background, when you come back to the app, and every 5 min

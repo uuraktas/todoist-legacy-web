@@ -512,3 +512,34 @@ html.dark .sheet { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
 }
 .theme-seg button:first-child { border-left: 0; }
 .theme-seg button.on { background: var(--active); color: var(--text); font-weight: 600; }
+
+/* --- drag a task onto another day --- */
+.task { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.drag-src { opacity: 0.35; }
+.drag-ghost {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding-right: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0.95;
+  pointer-events: none;
+}
+.sect.drop-target { color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); background: var(--active); padding-left: 10px; }
+.more-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 16px 0 0;
+  border: 1px dashed var(--field-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+}
+.more-btn:active { background-color: var(--press); }
+.drop-hint { margin-top: 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.drop-hint.on { color: var(--accent); }
