@@ -51,7 +51,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   // --- static skeleton ---
   const navList = h('nav', { class: 'sb-list' });
   const sidebar = h('aside', { class: 'sidebar' },
-    h('div', { class: 'sb-head' }, 'Todoist Lite'),
+    h('div', { class: 'sb-head' }, 'Todoist Legacy'),
     navList,
     h('div', { class: 'sb-foot' },
       h('button', { class: 'link-btn', type: 'button', 'data-action': 'resync' }, 'Full resync'),
@@ -173,7 +173,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     if (!st.lastSync && !rows.length) emptyText = engine.status.error ? engine.status.error : 'Loading your tasks…';
     if (title.textContent !== heading) {
       title.textContent = heading;
-      document.title = heading + ' – Todoist Lite';
+      document.title = heading + ' – Todoist Legacy';
     }
     rowsList.update(toModels(rows, {
       state: st, completing: engine.completing, today, nowMinutes: now.getHours() * 60 + now.getMinutes(),

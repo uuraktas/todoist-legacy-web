@@ -1,4 +1,4 @@
-# todoist-lite
+# todoist-legacy-web
 
 A small Todoist client for old iPads.
 

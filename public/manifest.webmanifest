@@ -1,6 +1,6 @@
 {
-  "name": "Todoist Lite",
-  "short_name": "Todoist Lite",
+  "name": "Todoist Legacy",
+  "short_name": "Todoist Legacy",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -29,7 +29,7 @@ const ctx = await esbuild.context({
 await ctx.watch();
 await ctx.serve({ host: '0.0.0.0', port: PORT, servedir: OUT });
 
-console.log('\ntodoist-lite dev server:');
+console.log('\ntodoist-legacy-web dev server:');
 console.log(`  local:  http://localhost:${PORT}/`);
 for (const list of Object.values(networkInterfaces())) {
   for (const a of list || []) {

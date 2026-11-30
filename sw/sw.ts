@@ -5,7 +5,9 @@ declare const __VERSION__: string;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const sw = self as any;
-const CACHE = 'todoist-lite-' + __VERSION__;
+const PREFIX = 'todoist-legacy-web-';
+const OLD_PREFIXES = [PREFIX, 'todoist-lite-']; // earlier name of the app
+const CACHE = PREFIX + __VERSION__;
 
 sw.addEventListener('install', (event: any) => {
   event.waitUntil(
@@ -18,7 +20,7 @@ sw.addEventListener('install', (event: any) => {
 sw.addEventListener('activate', (event: any) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('todoist-lite-') === 0 && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && OLD_PREFIXES.some((p) => k.indexOf(p) === 0)).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });

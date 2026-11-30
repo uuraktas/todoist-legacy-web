@@ -12,7 +12,7 @@ export function showLogin(root: HTMLElement, onReady: (engine: SyncEngine, token
   const btn = h('button', { class: 'primary-btn', type: 'submit' }, 'Connect');
   const msg = h('p', { class: 'login-msg', role: 'alert' });
   const form = h('form', { class: 'login-card', action: '#' },
-    h('h1', null, 'Todoist Lite'),
+    h('h1', null, 'Todoist Legacy'),
     h('p', null, 'A lightweight Todoist client for older iPads. Your tasks stay in Todoist; this app talks to api.todoist.com directly.'),
     h('ol', { class: 'steps' },
       h('li', null, 'Open Todoist on a computer or phone.'),
