@@ -45,7 +45,7 @@ Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A na
 - **Edit**: tap a task to change its text, description, date (`next friday 3pm`, `every monday`), priority or
   project. Only changed fields are sent, so a repeating date stays repeating unless you touch it
 - **Fast start**: renders from a local cache first, then syncs in the background, when you come back to the app, and every 5 min
-- **Dark mode**: Light, Dark or Auto, set in the sidebar. iOS 12 has no system dark mode, so Auto only follows the
+- **Dark mode**: Light, Dark or Auto, in Settings. iOS 12 has no system dark mode, so Auto only follows the
   system on newer devices. The theme is applied before the first paint, so there's no white flash
 - **Home Screen app**: full screen, safe-area aware, with a service worker that caches the app shell
 
@@ -59,7 +59,7 @@ Getting a 40-character token onto an old iPad is the hardest part. AirDrop a not
 delete the note afterwards.
 
 The token stays in `localStorage` and only ever goes to `api.todoist.com`. There's no server.
-**Log out & clear data** in the sidebar wipes it, along with the cache.
+**Log out & clear data** in Settings wipes it, along with the cache.
 
 ## How it works
 

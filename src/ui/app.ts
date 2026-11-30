@@ -2,8 +2,6 @@
 // since a home-screen web app has no browser back button.
 import { colorHex } from '../colors.ts';
 import { todayKey } from '../dates.ts';
-import { getThemePref, setThemePref } from '../theme.ts';
-import type { ThemePref } from '../theme.ts';
 import type { SyncEngine } from '../sync.ts';
 import { counts, inboxProject, projectRows, projectTree, todayRows, upcomingRows } from '../views.ts';
 import type { Row } from '../views.ts';
@@ -11,7 +9,7 @@ import { clear, closest, h } from './dom.ts';
 import { KeyedList } from './list.ts';
 import type { Keyed } from './list.ts';
 import { openEditor } from './editor.ts';
-import type { EditorHandle } from './editor.ts';
+import { openSettings } from './settings.ts';
 import { buildRow, dot, toModels } from './rows.ts';
 import type { RowModel } from './rows.ts';
 
@@ -58,13 +56,9 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('div', { class: 'sb-head' }, 'Todoist Legacy'),
     navList,
     h('div', { class: 'sb-foot' },
-      h('div', { class: 'theme-row' },
-        h('span', { class: 'theme-label' }, 'Theme'),
-        h('div', { class: 'theme-seg', role: 'group', 'aria-label': 'Theme' },
-          [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map((t) =>
-            h('button', { type: 'button', 'data-action': 'theme', 'data-theme': t[0] }, t[1])))),
-      h('button', { class: 'link-btn', type: 'button', 'data-action': 'resync' }, 'Full resync'),
-      h('button', { class: 'link-btn danger', type: 'button', 'data-action': 'logout' }, 'Log out & clear data')),
+      // U+FE0E asks for the text (not emoji) form of the gear.
+      h('button', { class: 'link-btn settings-btn', type: 'button', 'data-action': 'settings' },
+        h('span', { class: 'gear', 'aria-hidden': 'true' }, '\u2699\ufe0e'), 'Settings')),
   );
   const scrim = h('div', { class: 'scrim', 'data-action': 'close-drawer' });
   const title = h('h1', { class: 'title' });
@@ -93,7 +87,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('div', { class: 'add-opts' }, projectSelect, descToggle));
   let projectOptionsSig = '';
   let projectOptions: string[][] = [];
-  let editor: EditorHandle | null = null;
+  /** The open editor or settings panel; only one at a time. */
+  let sheet: { close(): void } | null = null;
   const banner = h('div', { class: 'banner', hidden: true },
     h('span', null, 'Todoist rejected your API token. '),
     h('button', { class: 'link-btn', type: 'button', 'data-action': 'logout' }, 'Log out'));
@@ -244,17 +239,6 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     if (active && active.blur) active.blur();
   }
 
-  function syncThemeButtons(): void {
-    const pref = getThemePref();
-    const buttons = sidebar.querySelectorAll('[data-theme]');
-    for (let i = 0; i < buttons.length; i++) {
-      const b = buttons[i] as HTMLElement;
-      const on = b.getAttribute('data-theme') === pref;
-      b.className = on ? 'on' : '';
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-  }
-
   function setDrawer(open: boolean): void {
     layout.className = 'layout' + (open ? ' drawer-open' : '');
   }
@@ -271,9 +255,9 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     const row = closest(e.target, '.task');
     if (row && list.contains(row)) {
       const id = row.getAttribute('data-id');
-      if (id && !engine.completing[id] && !editor) {
-        editor = openEditor(root, engine, id, projectOptions, () => {
-          editor = null;
+      if (id && !engine.completing[id] && !sheet) {
+        sheet = openEditor(root, engine, id, projectOptions, () => {
+          sheet = null;
         });
       }
       return;
@@ -284,8 +268,18 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       case 'refresh':
         engine.sync();
         break;
-      case 'resync':
-        if (window.confirm('Re-download all tasks from Todoist?')) engine.fullResync();
+      case 'settings':
+        setDrawer(false);
+        if (!sheet) {
+          sheet = openSettings(root, {
+            lastSync: engine.state.lastSync,
+            onResync: () => engine.fullResync(),
+            onLogout,
+            onClose: () => {
+              sheet = null;
+            },
+          });
+        }
         break;
       case 'logout':
         if (window.confirm('Log out and delete the token and all cached tasks from this device?')) onLogout();
@@ -295,10 +289,6 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
         break;
       case 'close-drawer':
         setDrawer(false);
-        break;
-      case 'theme':
-        setThemePref(act.getAttribute('data-theme') as ThemePref);
-        syncThemeButtons();
         break;
       case 'clear-add':
         clearAdd();
@@ -347,7 +337,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   function onHashChange(): void {
     route = parseRoute(location.hash);
     setDrawer(false);
-    if (editor) editor.close();
+    if (sheet) sheet.close();
     projectSelect.value = defaultProjectId();
     updateClearAdd();
     scroller.scrollTop = 0;
@@ -391,7 +381,6 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     if (document.visibilityState !== 'hidden') scheduleRender();
   }, 60000);
 
-  syncThemeButtons();
   engine.onChange(scheduleRender);
   engine.onMessage(showToast);
   render();
