@@ -25,6 +25,8 @@
   --due-tomorrow: #ad6200;
   --due-week: #692fc2;
   --backdrop: rgba(0, 0, 0, 0.3);
+  /* Behind the transparent iOS status bar (its text is always white): dark in light mode. */
+  --statusbar: #333;
   --sidebar-w: 280px;
   --pad: 24px;
 }
@@ -476,6 +478,7 @@ html.dark {
   --due-tomorrow: #e8953a;
   --due-week: #b085ff;
   --backdrop: rgba(0, 0, 0, 0.55);
+  --statusbar: transparent; /* the sidebar and list colours run up under the clock */
   color-scheme: dark;
 }
 html.dark .sheet { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
@@ -543,3 +546,23 @@ html.dark .sheet { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
 .more-btn:active { background-color: var(--press); }
 .drop-hint { margin-top: 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .drop-hint.on { color: var(--accent); }
+
+/* --- status bar (apple-mobile-web-app-status-bar-style: black-translucent) ---
+   In a Home Screen app the page extends under the status bar; .sidebar and .main reserve the
+   safe-area inset, and this strip paints behind the white clock/battery text. Height is 0 in
+   regular Safari, where the inset is 0. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--statusbar);
+  z-index: 35;
+  pointer-events: none;
+}
+/* If WebKit reports no inset in a Home Screen app, reserve iOS 12's 20pt status bar ourselves. */
+html.sb-fallback body::before { height: 20px; }
+html.sb-fallback .sidebar, html.sb-fallback .main { padding-top: 20px; }
+html.sb-fallback .sheet-backdrop { padding-top: 44px; }

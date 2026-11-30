@@ -48,3 +48,29 @@ export function watchSystemTheme(): void {
   // addListener is the API Safari 12 has; addEventListener on MediaQueryList came later.
   if (mq.addListener) mq.addListener(applyTheme);
 }
+
+/**
+ * Home Screen apps use a transparent status bar. On iPhones the page then extends under it, but
+ * on iPad (iOS 12) the page still starts below it: the window is 20px shorter than the screen.
+ * So reserve status-bar space only when the window really is as tall as the screen. WebKit
+ * normally reports the space as env(safe-area-inset-top); if it reports 0 there, the
+ * "sb-fallback" class reserves iOS 12's 20pt status bar instead.
+ */
+export function checkStatusBarInset(): void {
+  const update = () => {
+    const standalone = !!(navigator as Navigator & { standalone?: boolean }).standalone;
+    // screen.width/height are portrait values on iOS, whatever the orientation.
+    const landscape = window.innerWidth > window.innerHeight;
+    const screenHeight = landscape ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    const underStatusBar = standalone && window.innerHeight >= screenHeight - 1;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)';
+    document.body.appendChild(probe);
+    const inset = parseFloat(window.getComputedStyle(probe).paddingTop) || 0;
+    document.body.removeChild(probe);
+    document.documentElement.classList.toggle('sb-fallback', underStatusBar && inset === 0);
+  };
+  update();
+  window.addEventListener('orientationchange', () => window.setTimeout(update, 300));
+  window.addEventListener('resize', update);
+}
