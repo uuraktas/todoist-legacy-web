@@ -96,7 +96,8 @@ export function buildRow(m: RowModel): HTMLElement {
   }
   const el = h(
     'div',
-    { class: 'task p' + m.priority + (m.done ? ' done' : ''), 'data-id': m.id },
+    // API priority 4 is what users call p1, so invert for the CSS class.
+    { class: 'task p' + (5 - m.priority) + (m.done ? ' done' : ''), 'data-id': m.id },
     h('button', { class: 'check', type: 'button', 'data-id': m.id, 'aria-label': 'Complete: ' + m.content },
       h('span', { class: 'ring' })),
     h('div', { class: 'body' },
