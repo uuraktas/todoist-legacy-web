@@ -8,6 +8,8 @@ import type { Row } from '../views.ts';
 import { clear, closest, h } from './dom.ts';
 import { KeyedList } from './list.ts';
 import type { Keyed } from './list.ts';
+import { openEditor } from './editor.ts';
+import type { EditorHandle } from './editor.ts';
 import { buildRow, dot, toModels } from './rows.ts';
 import type { RowModel } from './rows.ts';
 
@@ -80,6 +82,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     descInput,
     h('div', { class: 'add-opts' }, projectSelect, descToggle));
   let projectOptionsSig = '';
+  let projectOptions: string[][] = [];
+  let editor: EditorHandle | null = null;
   const banner = h('div', { class: 'banner', hidden: true },
     h('span', null, 'Todoist rejected your API token. '),
     h('button', { class: 'link-btn', type: 'button', 'data-action': 'logout' }, 'Log out'));
@@ -144,6 +148,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     const opts: string[][] = [];
     if (inbox) opts.push([inbox.id, 'Inbox']);
     for (const e of tree) opts.push([e.project.id, new Array(e.depth + 1).join('   ') + e.project.name]);
+    projectOptions = opts;
     const sig = JSON.stringify(opts);
     if (sig !== projectOptionsSig) {
       projectOptionsSig = sig;
@@ -223,6 +228,17 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       if (id) engine.complete(id);
       return;
     }
+    // Tapping anywhere else on a task opens the editor.
+    const row = closest(e.target, '.task');
+    if (row && list.contains(row)) {
+      const id = row.getAttribute('data-id');
+      if (id && !engine.completing[id] && !editor) {
+        editor = openEditor(root, engine, id, projectOptions, () => {
+          editor = null;
+        });
+      }
+      return;
+    }
     const act = closest(e.target, '[data-action]');
     if (!act) return;
     switch (act.getAttribute('data-action')) {
@@ -284,6 +300,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   function onHashChange(): void {
     route = parseRoute(location.hash);
     setDrawer(false);
+    if (editor) editor.close();
     projectSelect.value = defaultProjectId();
     scroller.scrollTop = 0;
     render();

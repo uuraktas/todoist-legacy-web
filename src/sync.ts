@@ -29,6 +29,16 @@ export interface AddContext {
   description?: string;
 }
 
+export interface EditChanges {
+  content?: string;
+  description?: string;
+  /** API priority: 4 = p1 ... 1 = p4. */
+  priority?: number;
+  /** Natural-language due string ("tomorrow 9am", "every monday"); '' removes the date. */
+  dueString?: string;
+  projectId?: string;
+}
+
 const COMPLETE_HIDE_DELAY_MS = 350;
 const SAVE_DELAY_MS = 400;
 
@@ -287,6 +297,83 @@ export class SyncEngine {
           // The task exists; the follow-up sync can happen later.
         }
       }),
+    );
+  }
+
+  /**
+   * Edit a task optimistically. Only fields that differ from the cached task are sent, so saving
+   * a recurring task without touching its date never resets the recurrence.
+   * Rolls back (and re-syncs) if Todoist rejects any part.
+   */
+  edit(id: string, ch: EditChanges): void {
+    const item = this.state.items[id];
+    if (!item) {
+      this.say('That task no longer exists.');
+      return;
+    }
+    // Snapshot every task we may touch (moving a parent moves its subtasks).
+    const affected = descendantIds(this.state, id);
+    const before: Record<string, Item> = {};
+    for (const a of affected) if (this.state.items[a]) before[a] = JSON.parse(JSON.stringify(this.state.items[a]));
+
+    const args: Record<string, unknown> = { id };
+    let changed = false;
+    if (ch.content !== undefined && ch.content !== item.content) {
+      args.content = item.content = ch.content;
+      changed = true;
+    }
+    if (ch.description !== undefined && ch.description !== item.description) {
+      args.description = item.description = ch.description;
+      changed = true;
+    }
+    if (ch.priority !== undefined && ch.priority !== item.priority) {
+      args.priority = item.priority = ch.priority;
+      changed = true;
+    }
+    if (ch.dueString !== undefined) {
+      const current = item.due ? item.due.string || '' : '';
+      if (ch.dueString !== current) {
+        // Todoist parses the string in the user's language; null removes the date.
+        args.due = ch.dueString ? { string: ch.dueString } : null;
+        if (!ch.dueString) item.due = null;
+        changed = true;
+      }
+    }
+    const cmds: Command[] = [];
+    if (changed) cmds.push({ type: 'item_update', uuid: api.uuid(), args });
+    if (ch.projectId && ch.projectId !== item.project_id) {
+      cmds.push({ type: 'item_move', uuid: api.uuid(), args: { id, project_id: ch.projectId } });
+      // It becomes a root task of the project; its subtasks come along.
+      item.parent_id = null;
+      for (const a of affected) {
+        const t = this.state.items[a];
+        if (!t) continue;
+        t.project_id = ch.projectId;
+        t.section_id = null;
+      }
+    }
+    if (!cmds.length) return;
+    this.scheduleSave();
+    this.emit();
+
+    const title = item.content;
+    const rollback = (why: string) => {
+      for (const a in before) this.state.items[a] = before[a];
+      this.scheduleSave();
+      this.emit();
+      this.say('Couldn’t save “' + title + '”: ' + why);
+      this.sync(); // part of it may have been applied; re-read the truth
+    };
+    Promise.all(cmds.map((c) => this.command(c))).then(
+      (results) => {
+        for (const r of results) {
+          if (r !== 'ok') {
+            rollback(commandErrorMessage(r));
+            return;
+          }
+        }
+      },
+      (e) => rollback(errorMessage(e)),
     );
   }
 

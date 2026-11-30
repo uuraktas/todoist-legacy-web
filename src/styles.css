@@ -341,3 +341,79 @@ a { touch-action: manipulation; }
   .menu-btn { display: block; }
   .topbar { padding-left: 4px; }
 }
+
+/* --- touch feedback ---
+   Clicks are delegated to #app, so iOS's default tap highlight would flash the whole app.
+   Disable it there and use :active instead (enabled by a touchstart listener in main.ts). */
+#app { -webkit-tap-highlight-color: transparent; }
+.task { cursor: pointer; }
+.task:active, .nav:active, .link-btn:active, .chip-btn:active, .icon-btn:active { background-color: #f3f3f3; }
+.check:active .ring { -webkit-transform: scale(0.9); transform: scale(0.9); }
+.add-btn:active, .primary-btn:active { opacity: 0.85; }
+
+/* --- task editor --- */
+.sheet-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(0, 0, 0, 0.3);
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+.sheet {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 8px 20px 20px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+}
+.sheet-head {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center;
+  margin: 0 -8px 8px;
+}
+.sheet-title { -webkit-flex: 1; flex: 1; text-align: center; font-weight: 700; }
+.ed-save { width: auto; height: 44px; font-size: 16px; padding: 0 20px; }
+.ed-input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid #d8d8d8;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  -webkit-appearance: none;
+}
+.ed-input:focus { outline: none; border-color: #999; }
+.ed-desc { resize: none; }
+.ed-label { margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ed-row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.ed-row .ed-input { -webkit-flex: 1; flex: 1; margin: 0 8px 0 0; }
+.ed-hint { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.ed-project { display: block; max-width: none; width: 100%; margin: 0; }
+.prio-btn {
+  -webkit-flex: 1; flex: 1;
+  height: 44px;
+  margin-right: 8px;
+  border: 2px solid var(--p4);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--p4);
+  font-weight: 700;
+}
+.prio-btn:last-child { margin-right: 0; }
+.prio-btn.p1 { border-color: var(--p1); color: var(--p1); }
+.prio-btn.p2 { border-color: var(--p2); color: var(--p2); }
+.prio-btn.p3 { border-color: var(--p3); color: var(--p3); }
+.prio-btn.on { color: #fff; background: var(--p4); }
+.prio-btn.p1.on { background: var(--p1); }
+.prio-btn.p2.on { background: var(--p2); }
+.prio-btn.p3.on { background: var(--p3); }

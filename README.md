@@ -42,6 +42,8 @@ Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A na
   sections and indented subtasks
 - **Quick Add**: Todoist parses the text for you (`Buy milk tomorrow 9am p1`). There's also a project picker and a description field
 - **Complete**: big 44 px checkboxes. The task goes away right away and comes back if the API says no
+- **Edit**: tap a task to change its text, description, date (`next friday 3pm`, `every monday`), priority or
+  project. Only changed fields are sent, so a repeating date stays repeating unless you touch it
 - **Fast start**: renders from a local cache first, then syncs in the background, when you come back to the app, and every 5 min
 - **Home Screen app**: full screen, safe-area aware, with a service worker that caches the app shell
 
@@ -63,6 +65,8 @@ The token stays in `localStorage` and only ever goes to `api.todoist.com`. There
   `sync_token`. Records are trimmed and cached in `localStorage`. Deleted, completed and archived ones are dropped.
 - **One request at a time**: every call goes through a queue so the `sync_token` never races. Commands queued while a
   request is in flight ride along on the next sync, and each one's `sync_status` decides commit or rollback.
+- **Edits** go out as one `item_update` with only the changed fields, plus an `item_move` when the project changes.
+  Both ride the same request and roll back together.
 - **Quick Add** (`POST /api/v1/tasks/quick`) has no project or description fields. Those are applied right after with
   `item_move` / `item_update`. A `#Project` typed in the text wins over the picker.
 - **Rendering** (`src/ui/`): plain DOM, no framework. A keyed list rebuilds only the rows whose data changed, so the A7
@@ -114,7 +118,7 @@ service worker and a proper Home Screen install.
 
 ## Not yet
 
-Editing tasks, a labels view, an offline queue for changes made without a connection (right now they roll back), and dark mode.
+Deleting tasks, editing labels, a labels view, an offline queue for changes made without a connection (right now they roll back), and dark mode.
 
 ## License
 
