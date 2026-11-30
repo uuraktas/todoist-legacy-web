@@ -194,11 +194,26 @@ a { touch-action: manipulation; }
   -webkit-appearance: none;
 }
 .add-desc:focus { outline: none; border-color: #999; }
-.add-input {
-  -webkit-flex: 1; flex: 1;
-  min-width: 0;
+.add-field { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; }
+.add-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #aaa;
+  font-size: 24px;
+  line-height: 44px;
+}
+.add-clear:active { color: var(--text); }
+.add-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 40px 0 12px; /* room for the × button */
   border: 1px solid #d8d8d8;
   border-radius: 8px;
   background: #fff;

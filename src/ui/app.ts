@@ -72,13 +72,16 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     placeholder: 'Add task: “Buy milk tomorrow 9am p1”',
   });
   const addBtn = h('button', { class: 'add-btn', type: 'submit' }, 'Add');
+  const clearAddBtn = h('button', {
+    class: 'add-clear', type: 'button', 'aria-label': 'Clear new task', 'data-action': 'clear-add', hidden: true,
+  }, '×');
   const projectSelect = h('select', { class: 'add-project', 'aria-label': 'Project for new task' });
   const descToggle = h('button', { class: 'chip-btn', type: 'button', 'data-action': 'toggle-desc' }, '+ Description');
   const descInput = h('textarea', {
     class: 'add-desc', rows: 3, placeholder: 'Description', 'aria-label': 'Description for new task', hidden: true,
   });
   const addForm = h('form', { class: 'addbar', action: '#' },
-    h('div', { class: 'add-row' }, input, addBtn),
+    h('div', { class: 'add-row' }, h('div', { class: 'add-field' }, input, clearAddBtn), addBtn),
     descInput,
     h('div', { class: 'add-opts' }, projectSelect, descToggle));
   let projectOptionsSig = '';
@@ -157,6 +160,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       for (const o of opts) projectSelect.appendChild(h('option', { value: o[0] }, o[1]));
       projectSelect.value = cur;
       if (projectSelect.selectedIndex < 0 || !cur) projectSelect.value = defaultProjectId();
+      updateClearAdd();
     }
 
     // Main
@@ -214,6 +218,23 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     descInput.hidden = !open;
     descToggle.textContent = open ? '− Description' : '+ Description';
     if (open) descInput.focus();
+    updateClearAdd();
+  }
+
+  /** The × shows only when the new-task form differs from its empty state. */
+  function updateClearAdd(): void {
+    const dirty = !!input.value || !descInput.hidden || !!descInput.value || projectSelect.value !== defaultProjectId();
+    clearAddBtn.hidden = !dirty;
+  }
+
+  /** Abort creating a task: empty every field, reset the project and drop the keyboard. */
+  function clearAdd(): void {
+    input.value = '';
+    descInput.value = '';
+    projectSelect.value = defaultProjectId();
+    setDescOpen(false);
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.blur) active.blur();
   }
 
   function setDrawer(open: boolean): void {
@@ -257,6 +278,9 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       case 'close-drawer':
         setDrawer(false);
         break;
+      case 'clear-add':
+        clearAdd();
+        break;
       case 'toggle-desc':
         setDescOpen(descInput.hidden === true);
         break;
@@ -287,6 +311,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
           descInput.value = '';
           setDescOpen(false);
         }
+        updateClearAdd();
         scheduleRender();
       },
       () => {
@@ -302,6 +327,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     setDrawer(false);
     if (editor) editor.close();
     projectSelect.value = defaultProjectId();
+    updateClearAdd();
     scroller.scrollTop = 0;
     render();
   }
@@ -326,6 +352,9 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
 
   root.addEventListener('click', onClick);
   addForm.addEventListener('submit', onSubmit);
+  input.addEventListener('input', updateClearAdd);
+  descInput.addEventListener('input', updateClearAdd);
+  projectSelect.addEventListener('change', updateClearAdd);
   window.addEventListener('hashchange', onHashChange);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pageshow', onPageShow);
