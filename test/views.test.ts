@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyState } from '../src/store.ts';
+import { counts, projectRows, projectTree, todayRows } from '../src/views.ts';
+import type { Item } from '../src/types.ts';
+import { item } from './fixtures.ts';
+
+const T = '2026-11-30';
+const keys = (rows: { key: string }[]) => rows.map((r) => r.key);
+
+function state(items: Item[]) {
+  const s = emptyState();
+  for (const it of items) s.items[it.id] = it;
+  s.projects.p1 = { id: 'p1', name: 'Inbox', color: 'grey', parent_id: null, child_order: 0, inbox_project: true, is_deleted: false, is_archived: false };
+  s.projects.p2 = { id: 'p2', name: 'Work', color: 'blue', parent_id: null, child_order: 1, is_deleted: false, is_archived: false };
+  s.projects.p3 = { id: 'p3', name: 'Sub', color: 'blue', parent_id: 'p2', child_order: 0, is_deleted: false, is_archived: false };
+  s.sections.s1 = { id: 's1', name: 'Later', project_id: 'p1', section_order: 1, is_deleted: false, is_archived: false };
+  return s;
+}
+
+test('today: overdue first, timed before untimed, then priority; subtasks nest', () => {
+  const s = state([
+    item('late', { due: { date: '2026-11-28' } }),
+    item('p4', { due: { date: T }, priority: 1 }),
+    item('p1', { due: { date: T }, priority: 4 }),
+    item('timed', { due: { date: T + 'T08:00:00' } }),
+    item('child', { due: { date: T }, parent_id: 'p4' }),
+    item('future', { due: { date: '2026-12-01' } }),
+    item('nodate'),
+  ]);
+  assert.deepEqual(keys(todayRows(s, {}, T)), ['h:overdue', 'late', 'h:today', 'timed', 'p1', 'p4', 'child']);
+  const rows = todayRows(s, { late: true }, T);
+  assert.deepEqual(keys(rows), ['h:today', 'timed', 'p1', 'p4', 'child'], 'hidden items are excluded');
+});
+
+test('project: unsectioned roots, then sections, children by child_order', () => {
+  const s = state([
+    item('b', { child_order: 2 }),
+    item('a', { child_order: 1 }),
+    item('a2', { parent_id: 'a', child_order: 2 }),
+    item('a1', { parent_id: 'a', child_order: 1 }),
+    item('x', { section_id: 's1' }),
+    item('other', { project_id: 'p2' }),
+  ]);
+  const rows = projectRows(s, {}, 'p1');
+  assert.deepEqual(keys(rows), ['a', 'a1', 'a2', 'b', 's:s1', 'x']);
+  assert.deepEqual(rows.map((r) => (r.kind === 'task' ? r.depth : -1)), [0, 1, 1, 0, -1, 0]);
+});
+
+test('sidebar tree and counts', () => {
+  const s = state([item('a', { due: { date: T } }), item('b', { project_id: 'p3' })]);
+  const c = counts(s, {}, T);
+  assert.equal(c.today, 1);
+  assert.deepEqual(projectTree(s, c.byProject).map((e) => [e.project.id, e.depth, e.count]), [['p2', 0, 0], ['p3', 1, 1]]);
+});
