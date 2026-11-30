@@ -15,6 +15,7 @@ const template = readFileSync('index.html', 'utf8').replace("script-src 'self'",
 writeFileSync(`${OUT}/index.html`, renderIndex(template, {
   css: 'assets/app.css',
   js: 'assets/app.js',
+  themeJs: 'assets/theme.js',
   // EventSource exists in Safari 12; esbuild sends "change" after each rebuild.
   extraBody: `<script>new EventSource('/esbuild').addEventListener('change',function(){location.reload()})</script>`,
 }));

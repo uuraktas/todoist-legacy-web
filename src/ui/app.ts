@@ -2,6 +2,8 @@
 // since a home-screen web app has no browser back button.
 import { colorHex } from '../colors.ts';
 import { todayKey } from '../dates.ts';
+import { getThemePref, setThemePref } from '../theme.ts';
+import type { ThemePref } from '../theme.ts';
 import type { SyncEngine } from '../sync.ts';
 import { counts, inboxProject, projectRows, projectTree, todayRows, upcomingRows } from '../views.ts';
 import type { Row } from '../views.ts';
@@ -56,6 +58,11 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('div', { class: 'sb-head' }, 'Todoist Legacy'),
     navList,
     h('div', { class: 'sb-foot' },
+      h('div', { class: 'theme-row' },
+        h('span', { class: 'theme-label' }, 'Theme'),
+        h('div', { class: 'theme-seg', role: 'group', 'aria-label': 'Theme' },
+          [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map((t) =>
+            h('button', { type: 'button', 'data-action': 'theme', 'data-theme': t[0] }, t[1])))),
       h('button', { class: 'link-btn', type: 'button', 'data-action': 'resync' }, 'Full resync'),
       h('button', { class: 'link-btn danger', type: 'button', 'data-action': 'logout' }, 'Log out & clear data')),
   );
@@ -237,6 +244,17 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     if (active && active.blur) active.blur();
   }
 
+  function syncThemeButtons(): void {
+    const pref = getThemePref();
+    const buttons = sidebar.querySelectorAll('[data-theme]');
+    for (let i = 0; i < buttons.length; i++) {
+      const b = buttons[i] as HTMLElement;
+      const on = b.getAttribute('data-theme') === pref;
+      b.className = on ? 'on' : '';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
   function setDrawer(open: boolean): void {
     layout.className = 'layout' + (open ? ' drawer-open' : '');
   }
@@ -277,6 +295,10 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
         break;
       case 'close-drawer':
         setDrawer(false);
+        break;
+      case 'theme':
+        setThemePref(act.getAttribute('data-theme') as ThemePref);
+        syncThemeButtons();
         break;
       case 'clear-add':
         clearAdd();
@@ -360,6 +382,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   window.addEventListener('pageshow', onPageShow);
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('online', onOnline);
+  window.addEventListener('themechange', scheduleRender);
   const periodic = window.setInterval(() => {
     if (document.visibilityState !== 'hidden') engine.sync();
   }, PERIODIC_SYNC_MS);
@@ -368,6 +391,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     if (document.visibilityState !== 'hidden') scheduleRender();
   }, 60000);
 
+  syncThemeButtons();
   engine.onChange(scheduleRender);
   engine.onMessage(showToast);
   render();
@@ -379,6 +403,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     window.removeEventListener('pageshow', onPageShow);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('themechange', scheduleRender);
     window.clearInterval(periodic);
     window.clearInterval(ticker);
     window.clearTimeout(toastTimer);

@@ -4,7 +4,7 @@
 
 **A small Todoist client for iPads stuck on iOS 12**
 
-_Today, Upcoming, Inbox and your projects in 25 KB of JavaScript that Safari 12 can actually run._
+_Today, Upcoming, Inbox and your projects in 33 KB of JavaScript that Safari 12 can actually run._
 
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![runs on](https://img.shields.io/badge/runs%20on-Safari%2012-lightgrey)](#why)
@@ -19,7 +19,7 @@ _Today, Upcoming, Inbox and your projects in 25 KB of JavaScript that Safari 12 
 ---
 
 > **The official Todoist web app never gets past its loading screen on iOS 12.**
-> This one is 9.7 KB gzipped, has no runtime dependencies, and works on a 1st-gen iPad Air.
+> This one is 12 KB gzipped, has no runtime dependencies, and works on a 1st-gen iPad Air.
 
 ## Why
 
@@ -30,7 +30,7 @@ Its bundles use syntax and APIs that WebKit 605 can't parse or doesn't have:
 |---|---|---|
 | Syntax | `?.`, `??`, class fields, regex lookbehind | ES2019, checked on every build |
 | BigInt | ~150 uses in a 3.8 MB Kotlin/JS core | none |
-| JS shipped | megabytes | 25 KB (9.7 KB gzipped) + 8 KB CSS |
+| JS shipped | megabytes | 33 KB (12 KB gzipped) + 12 KB CSS |
 | On Safari 12 | stuck on the loading screen | works |
 
 Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A native build would need re-signing every
@@ -45,6 +45,8 @@ Switching browsers doesn't help: every iOS 12 browser uses the same WebKit. A na
 - **Edit**: tap a task to change its text, description, date (`next friday 3pm`, `every monday`), priority or
   project. Only changed fields are sent, so a repeating date stays repeating unless you touch it
 - **Fast start**: renders from a local cache first, then syncs in the background, when you come back to the app, and every 5 min
+- **Dark mode**: Light, Dark or Auto, set in the sidebar. iOS 12 has no system dark mode, so Auto only follows the
+  system on newer devices. The theme is applied before the first paint, so there's no white flash
 - **Home Screen app**: full screen, safe-area aware, with a service worker that caches the app shell
 
 ## Quick start
@@ -120,7 +122,7 @@ service worker and a proper Home Screen install.
 
 ## Not yet
 
-Deleting tasks, editing labels, a labels view, an offline queue for changes made without a connection (right now they roll back), and dark mode.
+Deleting tasks, editing labels, a labels view, and an offline queue for changes made without a connection (right now they roll back).
 
 ## License
 

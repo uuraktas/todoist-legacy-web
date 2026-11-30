@@ -3,12 +3,14 @@ import { clearAll, loadState, loadToken } from './store.ts';
 import { SyncEngine } from './sync.ts';
 import { mountApp } from './ui/app.ts';
 import { showLogin } from './ui/login.ts';
+import { watchSystemTheme } from './theme.ts';
 import { registerServiceWorker } from './update.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 // iOS only applies :active styles when a touchstart listener exists.
 document.addEventListener('touchstart', () => undefined, { passive: true });
 let unmount: (() => void) | null = null;
+watchSystemTheme();
 
 function start(engine: SyncEngine): void {
   unmount = mountApp(root, engine, () => {

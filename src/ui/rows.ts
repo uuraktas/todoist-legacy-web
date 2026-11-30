@@ -1,5 +1,5 @@
 // Turns view rows into display models (with a signature for the keyed list) and builds row DOM.
-import { colorHex } from '../colors.ts';
+import { colorHex, lighten } from '../colors.ts';
 import { daysBetween, formatDue } from '../dates.ts';
 import type { CacheState } from '../types.ts';
 import type { Row } from '../views.ts';
@@ -54,7 +54,9 @@ function firstLine(s: string): string {
 export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
   const out: RowModel[] = [];
   const labelColor: Record<string, string> = {};
-  for (const id in ctx.state.labels) labelColor[ctx.state.labels[id].name] = colorHex(ctx.state.labels[id].color);
+  const dark = document.documentElement.classList.contains('dark');
+  const tint = (hex: string) => (dark ? lighten(hex, 0.35) : hex);
+  for (const id in ctx.state.labels) labelColor[ctx.state.labels[id].name] = tint(colorHex(ctx.state.labels[id].color));
   for (const r of rows) {
     if (r.kind === 'header') {
       out.push({ kind: 'header', key: r.key, sig: r.title + '|' + (r.tone || ''), title: r.title, tone: r.tone || '' });
@@ -73,7 +75,7 @@ export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
       else dueTone = 'later';
     }
     const labels: Array<[string, string]> = [];
-    for (const name of it.labels) labels.push([name, labelColor[name] || colorHex('')]);
+    for (const name of it.labels) labels.push([name, labelColor[name] || tint(colorHex(''))]);
     let project: [string, string] | null = null;
     if (r.showProject) {
       const p = ctx.state.projects[it.project_id];

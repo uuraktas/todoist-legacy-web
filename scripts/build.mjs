@@ -21,16 +21,17 @@ const result = await esbuild.build({
 });
 
 const outputs = Object.keys(result.metafile.outputs).map((p) => relative(OUT, p));
-const js = outputs.find((p) => p.endsWith('.js'));
+const js = outputs.find((p) => /assets\/app\.[^/]+\.js$/.test(p));
+const themeJs = outputs.find((p) => /assets\/theme\.[^/]+\.js$/.test(p));
 const css = outputs.find((p) => p.endsWith('.css'));
-if (!js || !css) throw new Error('build did not produce app js/css');
+if (!js || !themeJs || !css) throw new Error('build did not produce app/theme js and css');
 
 cpSync('public', OUT, { recursive: true });
-writeFileSync(`${OUT}/index.html`, renderIndex(readFileSync('index.html', 'utf8'), { css, js }));
+writeFileSync(`${OUT}/index.html`, renderIndex(readFileSync('index.html', 'utf8'), { css, js, themeJs }));
 
 // Service worker: precache list + version derived from the content of everything it caches.
 const publicFiles = readdirSync('public').filter((f) => !f.startsWith('_') && !f.startsWith('.'));
-const precache = ['./', 'index.html', js, css, ...publicFiles].map((p) => (p === './' ? p : p.replace(/^\.\//, '')));
+const precache = ['./', 'index.html', themeJs, js, css, ...publicFiles].map((p) => (p === './' ? p : p.replace(/^\.\//, '')));
 const hash = createHash('sha256');
 for (const p of precache) if (p !== './') hash.update(p).update(readFileSync(`${OUT}/${p}`));
 const version = hash.digest('hex').slice(0, 12);

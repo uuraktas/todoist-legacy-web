@@ -10,6 +10,21 @@
   --p2: #eb8909;
   --p3: #246fe0;
   --p4: #a0a0a0;
+  --bg: #fff;
+  --surface: #fff;
+  --text-2: #444;
+  --faint: #aaa;
+  --field-border: #d8d8d8;
+  --field-focus: #999;
+  --press: #f3f3f3;
+  --banner-bg: #fff4e5;
+  --banner-fg: #8a4b00;
+  --toast-bg: #333;
+  --toast-fg: #fff;
+  --due-today: #058527;
+  --due-tomorrow: #ad6200;
+  --due-week: #692fc2;
+  --backdrop: rgba(0, 0, 0, 0.3);
   --sidebar-w: 280px;
   --pad: 24px;
 }
@@ -20,7 +35,7 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: #fff;
+  background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 16px;
@@ -31,7 +46,7 @@ html, body {
 /* Fixed body: no rubber-band of the whole page; inner panes scroll instead. */
 body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden; }
 #app { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { touch-action: manipulation; cursor: pointer; }
 a { touch-action: manipulation; }
 
@@ -142,8 +157,8 @@ a { touch-action: manipulation; }
 .banner {
   -webkit-flex: none; flex: none;
   padding: 10px var(--pad);
-  background: #fff4e5;
-  color: #8a4b00;
+  background: var(--banner-bg);
+  color: var(--banner-fg);
   font-size: 14px;
 }
 .banner .link-btn { display: inline; width: auto; min-height: 0; padding: 0; color: var(--p1); text-decoration: underline; }
@@ -164,10 +179,10 @@ a { touch-action: manipulation; }
   max-width: 50%;
   margin-right: 8px;
   padding: 0 28px 0 10px;
-  border: 1px solid #d8d8d8;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   /* Custom arrow: -webkit-appearance none removes iOS's native styling */
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23808080'/%3E%3C/svg%3E") no-repeat right 10px center;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23808080'/%3E%3C/svg%3E") no-repeat right 10px center;
   font-size: 16px;
   color: var(--text);
   -webkit-appearance: none;
@@ -186,14 +201,15 @@ a { touch-action: manipulation; }
   width: 100%;
   margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid #d8d8d8;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   font: inherit;
   font-size: 16px;
   resize: none;
+  background: var(--surface);
   -webkit-appearance: none;
 }
-.add-desc:focus { outline: none; border-color: #999; }
+.add-desc:focus { outline: none; border-color: var(--field-focus); }
 .add-field { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; }
 .add-clear {
   position: absolute;
@@ -204,7 +220,7 @@ a { touch-action: manipulation; }
   padding: 0;
   border: 0;
   background: transparent;
-  color: #aaa;
+  color: var(--faint);
   font-size: 24px;
   line-height: 44px;
 }
@@ -214,13 +230,13 @@ a { touch-action: manipulation; }
   width: 100%;
   height: 44px;
   padding: 0 40px 0 12px; /* room for the × button */
-  border: 1px solid #d8d8d8;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   font-size: 16px; /* >= 16px stops iOS from zooming on focus */
   -webkit-appearance: none;
 }
-.add-input:focus { outline: none; border-color: #999; }
+.add-input:focus { outline: none; border-color: var(--field-focus); }
 .add-btn, .primary-btn {
   height: 44px;
   margin-left: 8px;
@@ -291,9 +307,9 @@ a { touch-action: manipulation; }
 .meta { margin-top: 3px; font-size: 13px; color: var(--muted); }
 .meta > span { display: inline-block; margin-right: 12px; }
 .due.overdue { color: var(--p1); }
-.due.today { color: #058527; }
-.due.tomorrow { color: #ad6200; }
-.due.week { color: #692fc2; }
+.due.today { color: var(--due-today); }
+.due.tomorrow { color: var(--due-tomorrow); }
+.due.week { color: var(--due-week); }
 .proj .dot { width: 8px; height: 8px; margin-right: 5px; vertical-align: 0; }
 .empty { padding: 80px 20px; text-align: center; color: var(--muted); }
 
@@ -308,8 +324,8 @@ a { touch-action: manipulation; }
   max-width: 90%;
   padding: 12px 18px;
   border-radius: 8px;
-  background: #333;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-fg);
   font-size: 15px;
   z-index: 50;
 }
@@ -319,7 +335,7 @@ a { touch-action: manipulation; }
 .login { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 60px 20px; }
 .login-card { max-width: 480px; margin: 0 auto; }
 .login-card h1 { color: var(--accent); margin: 0 0 12px; }
-.login-card p, .steps { color: #444; }
+.login-card p, .steps { color: var(--text-2); }
 .steps { padding-left: 22px; }
 .steps li { margin-bottom: 4px; }
 .token-input {
@@ -328,7 +344,8 @@ a { touch-action: manipulation; }
   height: 48px;
   margin: 20px 0 12px;
   padding: 0 12px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--field-border);
+  background: var(--surface);
   border-radius: 8px;
   font-size: 16px;
   -webkit-appearance: none;
@@ -352,7 +369,7 @@ a { touch-action: manipulation; }
     transition: transform 0.2s ease-out;
   }
   .drawer-open .sidebar { -webkit-transform: none; transform: none; }
-  .drawer-open .scrim { display: block; position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(0, 0, 0, 0.3); }
+  .drawer-open .scrim { display: block; position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--backdrop); }
   .menu-btn { display: block; }
   .topbar { padding-left: 4px; }
 }
@@ -362,7 +379,7 @@ a { touch-action: manipulation; }
    Disable it there and use :active instead (enabled by a touchstart listener in main.ts). */
 #app { -webkit-tap-highlight-color: transparent; }
 .task { cursor: pointer; }
-.task:active, .nav:active, .link-btn:active, .chip-btn:active, .icon-btn:active { background-color: #f3f3f3; }
+.task:active, .nav:active, .link-btn:active, .chip-btn:active, .icon-btn:active { background-color: var(--press); }
 .check:active .ring { -webkit-transform: scale(0.9); transform: scale(0.9); }
 .add-btn:active, .primary-btn:active { opacity: 0.85; }
 
@@ -376,7 +393,7 @@ a { touch-action: manipulation; }
   z-index: 40;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--backdrop);
   padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
 }
 .sheet {
@@ -384,7 +401,7 @@ a { touch-action: manipulation; }
   margin: 0 auto;
   padding: 8px 20px 20px;
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
 }
 .sheet-head {
@@ -400,14 +417,14 @@ a { touch-action: manipulation; }
   min-height: 44px;
   margin-bottom: 8px;
   padding: 10px 12px;
-  border: 1px solid #d8d8d8;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   font: inherit;
   font-size: 16px;
   -webkit-appearance: none;
 }
-.ed-input:focus { outline: none; border-color: #999; }
+.ed-input:focus { outline: none; border-color: var(--field-focus); }
 .ed-desc { resize: none; }
 .ed-label { margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .ed-row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
@@ -420,7 +437,7 @@ a { touch-action: manipulation; }
   margin-right: 8px;
   border: 2px solid var(--p4);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--p4);
   font-weight: 700;
 }
@@ -432,3 +449,54 @@ a { touch-action: manipulation; }
 .prio-btn.p1.on { background: var(--p1); }
 .prio-btn.p2.on { background: var(--p2); }
 .prio-btn.p3.on { background: var(--p3); }
+
+/* --- dark theme (html.dark is set by src/theme.ts before first paint) --- */
+html.dark {
+  --bg: #1e1e1e;
+  --surface: #2a2a2a;
+  --text: #e6e6e6;
+  --text-2: #c4c4c4;
+  --muted: #9a9a9a;
+  --faint: #777;
+  --line: #333;
+  --sb-bg: #242424;
+  --active: #43302b;
+  --field-border: #444;
+  --field-focus: #777;
+  --press: #2e2e2e;
+  --banner-bg: #3b2d17;
+  --banner-fg: #f2c98a;
+  --toast-bg: #e6e6e6;
+  --toast-fg: #1e1e1e;
+  --p1: #ff6f61;
+  --p2: #ffa033;
+  --p3: #5c9dff;
+  --p4: #8c8c8c;
+  --due-today: #3ccf6b;
+  --due-tomorrow: #e8953a;
+  --due-week: #b085ff;
+  --backdrop: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+html.dark .sheet { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+
+/* --- theme switch (sidebar footer) --- */
+.theme-row {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center;
+  padding: 0 8px 4px 16px;
+}
+.theme-label { -webkit-flex: 1; flex: 1; color: var(--muted); font-size: 15px; }
+.theme-seg { display: -webkit-flex; display: flex; border: 1px solid var(--field-border); border-radius: 8px; overflow: hidden; }
+.theme-seg button {
+  height: 44px;
+  min-width: 52px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--field-border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.theme-seg button:first-child { border-left: 0; }
+.theme-seg button.on { background: var(--active); color: var(--text); font-weight: 600; }
