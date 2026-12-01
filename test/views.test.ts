@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState } from '../src/store.ts';
-import { counts, projectRows, projectTree, todayRows, upcomingRows } from '../src/views.ts';
+import { counts, partitionProjects, projectRows, projectTree, todayRows, upcomingRows } from '../src/views.ts';
 import type { Item } from '../src/types.ts';
 import { item } from './fixtures.ts';
 
@@ -79,6 +79,36 @@ test('upcoming: overdue, the next 7 days always, later days only when they have 
 
 test('today: a Today header follows Overdue even when nothing is due today (drop target)', () => {
   const s = state([item('late', { due: { date: '2026-11-20' } })]);
-  assert.deepEqual(keys(todayRows(s, {}, T)), ['h:overdue', 'late', 'h:today']);
+  const rows = todayRows(s, {}, T);
+  assert.deepEqual(keys(rows), ['h:overdue', 'late', 'h:today']);
+  assert.equal(rows[0].kind === 'header' ? rows[0].action : undefined, 'move-overdue');
   assert.deepEqual(keys(todayRows(s, { late: true }, T)), [], 'nothing at all: empty, so the empty state shows');
+});
+
+test('partitionProjects separates parked projects and their descendants from active projects', () => {
+  const s = state([
+    item('t1', { project_id: 'p2' }),
+    item('t2', { project_id: 'p3' }),
+    item('t3', { project_id: 'p4' }),
+  ]);
+  s.projects.p4 = { id: 'p4', name: 'Deep', color: 'blue', parent_id: 'p3', child_order: 0, is_deleted: false, is_archived: false };
+  s.projects.p5 = { id: 'p5', name: 'Personal', color: 'green', parent_id: null, child_order: 2, is_deleted: false, is_archived: false };
+  const c = counts(s, {}, T);
+  const tree = projectTree(s, c.byProject);
+  assert.deepEqual(tree.map((e) => e.project.id), ['p2', 'p3', 'p4', 'p5']);
+
+  // Parking root p2 also parks its child p3 and grandchild p4, while leaving p5 active
+  const part = partitionProjects(tree, ['p2', 'nonexistent']);
+  assert.deepEqual(part.active.map((e) => e.project.id), ['p5']);
+  assert.deepEqual(part.parked.map((e) => e.project.id), ['p2', 'p3', 'p4']);
+
+  // Empty parked list keeps everything active
+  const none = partitionProjects(tree, []);
+  assert.deepEqual(none.active.map((e) => e.project.id), ['p2', 'p3', 'p4', 'p5']);
+  assert.deepEqual(none.parked, []);
+
+  // Parking a nested project parks only it and its children
+  const sub = partitionProjects(tree, ['p3']);
+  assert.deepEqual(sub.active.map((e) => e.project.id), ['p2', 'p5']);
+  assert.deepEqual(sub.parked.map((e) => e.project.id), ['p3', 'p4']);
 });

@@ -142,7 +142,7 @@ export function enableDayDrag(opts: DayDragOptions): DayDrag {
   list.addEventListener('touchstart', (e: TouchEvent) => {
     if (e.touches.length !== 1 || !opts.enabled()) return finish(false);
     const row = closest(e.target, '.task');
-    if (!row || closest(e.target, '.check')) return;
+    if (!row || closest(e.target, '.check, .focus-btn')) return;
     source = row;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;

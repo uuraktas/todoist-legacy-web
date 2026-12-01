@@ -31,6 +31,7 @@ export interface HeaderModel {
   title: string;
   tone: string;
   day: string;
+  action: string;
 }
 
 export type RowModel = TaskModel | HeaderModel;
@@ -60,9 +61,10 @@ export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
   for (const id in ctx.state.labels) labelColor[ctx.state.labels[id].name] = tint(colorHex(ctx.state.labels[id].color));
   for (const r of rows) {
     if (r.kind === 'header') {
+      const action = r.action || '';
       out.push({
-        kind: 'header', key: r.key, sig: r.title + '|' + (r.tone || '') + '|' + (r.day || ''),
-        title: r.title, tone: r.tone || '', day: r.day || '',
+        kind: 'header', key: r.key, sig: r.title + '|' + (r.tone || '') + '|' + (r.day || '') + '|' + action,
+        title: r.title, tone: r.tone || '', day: r.day || '', action,
       });
       continue;
     }
@@ -98,7 +100,14 @@ export function toModels(rows: Row[], ctx: ModelContext): RowModel[] {
 
 export function buildRow(m: RowModel): HTMLElement {
   if (m.kind === 'header') {
-    return h('div', { class: 'sect' + (m.tone ? ' ' + m.tone : ''), role: 'heading', 'aria-level': 2, 'data-day': m.day || null }, m.title);
+    return h(
+      'div',
+      { class: 'sect' + (m.tone ? ' ' + m.tone : ''), role: 'heading', 'aria-level': 2, 'data-day': m.day || null },
+      h('span', { class: 'sect-title' }, m.title),
+      m.action === 'move-overdue'
+        ? h('button', { class: 'sect-action', type: 'button', 'data-action': 'move-overdue' }, 'Move all → Today')
+        : null,
+    );
   }
   const el = h(
     'div',
@@ -121,6 +130,7 @@ export function buildRow(m: RowModel): HTMLElement {
               ? h('span', { class: 'proj' }, dot(m.project[1]), m.project[0])
               : null)
         : null),
+    h('button', { class: 'focus-btn', type: 'button', 'data-id': m.id, 'aria-label': 'Focus: ' + m.content }, '\u25B6\uFE0E'),
   );
   if (m.depth) el.style.paddingLeft = m.depth * 32 + 'px';
   return el;

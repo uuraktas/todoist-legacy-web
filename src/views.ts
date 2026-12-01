@@ -21,6 +21,8 @@ export interface HeaderRow {
   tone?: 'overdue';
   /** The day (YYYY-MM-DD) this header starts; tasks can be dropped on it. */
   day?: string;
+  /** Optional header action (e.g. "Move all → Today" on Today's Overdue header). */
+  action?: 'move-overdue';
 }
 
 export type Row = TaskRow | HeaderRow;
@@ -29,6 +31,11 @@ export interface ProjectEntry {
   project: Project;
   depth: number;
   count: number;
+}
+
+export interface PartitionedProjects {
+  active: ProjectEntry[];
+  parked: ProjectEntry[];
 }
 
 type Hidden = Record<string, true>;
@@ -116,7 +123,7 @@ export function todayRows(state: CacheState, hidden: Hidden, today: string): Row
         group = g;
         out.push(
           g === 'overdue'
-            ? { kind: 'header', key: 'h:overdue', title: 'Overdue', tone: 'overdue' }
+            ? { kind: 'header', key: 'h:overdue', title: 'Overdue', tone: 'overdue', action: 'move-overdue' }
             : { kind: 'header', key: 'h:today', title: 'Today · ' + formatDayHeading(today), day: today },
         );
       }
@@ -238,4 +245,30 @@ export function projectTree(state: CacheState, byProject: Record<string, number>
   roots.sort(cmp);
   for (const r of roots) visit(r, 0);
   return out;
+}
+
+/**
+ * Splits a depth-first project tree into active and parked entries. Parking a project also parks
+ * all of its descendants.
+ */
+export function partitionProjects(tree: ProjectEntry[], parkedIds: string[]): PartitionedProjects {
+  const parkedSet: Record<string, true> = {};
+  for (const id of parkedIds) parkedSet[id] = true;
+  const active: ProjectEntry[] = [];
+  const parked: ProjectEntry[] = [];
+  let parkedDepth = -1;
+  for (const e of tree) {
+    if (parkedDepth >= 0 && e.depth > parkedDepth) {
+      parked.push(e);
+      continue;
+    }
+    parkedDepth = -1;
+    if (parkedSet[e.project.id]) {
+      parkedDepth = e.depth;
+      parked.push(e);
+    } else {
+      active.push(e);
+    }
+  }
+  return { active, parked };
 }

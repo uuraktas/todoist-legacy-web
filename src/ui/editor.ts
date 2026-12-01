@@ -1,10 +1,16 @@
 // Task editor: a panel over the list. Edits content, description, due date (natural language),
 // priority and project. Saving is optimistic (see SyncEngine.edit).
-import { formatDue, parseDue, todayKey } from '../dates.ts';
+import { addDays, formatDue, parseDue, todayKey } from '../dates.ts';
 import type { SyncEngine } from '../sync.ts';
 import { closest, h } from './dom.ts';
 
 const trim = (s: string) => s.replace(/^\s+|\s+$/g, '');
+
+function nextMondayKey(now: Date = new Date()): string {
+  const dow = now.getDay();
+  const daysToMon = dow === 0 ? 1 : 8 - dow;
+  return addDays(todayKey(now), daysToMon);
+}
 
 export interface EditorHandle {
   close(): void;
@@ -20,6 +26,7 @@ export function openEditor(
   id: string,
   projectOptions: string[][],
   onClose: () => void,
+  onFocus?: (id: string) => void,
 ): EditorHandle | null {
   const item = engine.state.items[id];
   if (!item) return null;
@@ -35,10 +42,39 @@ export function openEditor(
     class: 'ed-input', type: 'text', value: origDue, autocomplete: 'off', autocapitalize: 'off',
     placeholder: 'No date. Try “tomorrow 9am” or “every monday”', 'aria-label': 'Due date',
   });
+  const today = todayKey();
   const info = parseDue(item.due);
-  const dueHint = h('div', { class: 'ed-hint' },
-    info ? 'Now: ' + formatDue(info, todayKey()) + (info.recurring ? ', repeating' : '') : 'Todoist parses the text in your account language.');
-  const clearDue = h('button', { class: 'chip-btn', type: 'button', 'data-ed': 'clear-due' }, 'Clear');
+  const origHint = info
+    ? 'Now: ' + formatDue(info, today) + (info.recurring ? ', repeating' : '')
+    : 'Todoist parses the text in your account language.';
+  const dueHint = h('div', { class: 'ed-hint' }, origHint);
+
+  const updateDueHint = () => {
+    const val = trim(due.value);
+    if (val === trim(origDue)) {
+      dueHint.textContent = origHint;
+      return;
+    }
+    if (!val) {
+      dueHint.textContent = 'Will clear the due date.';
+      return;
+    }
+    const parsed = parseDue({ date: val });
+    if (parsed) {
+      dueHint.textContent = 'Will set to: ' + formatDue(parsed, todayKey()) + ' (' + val + ')';
+    } else {
+      dueHint.textContent = 'Todoist will parse “' + val + '” in your account language.';
+    }
+  };
+
+  const quickChips = h(
+    'div',
+    { class: 'ed-chips', role: 'group', 'aria-label': 'Quick due dates' },
+    h('button', { class: 'ed-chip', type: 'button', 'data-ed-due': 'today' }, 'Today'),
+    h('button', { class: 'ed-chip', type: 'button', 'data-ed-due': 'tomorrow' }, 'Tomorrow'),
+    h('button', { class: 'ed-chip', type: 'button', 'data-ed-due': 'next-week' }, 'Next week'),
+    h('button', { class: 'ed-chip ed-chip-clear', type: 'button', 'data-ed-due': 'clear' }, 'Clear'),
+  );
 
   let priority = item.priority;
   const prioButtons = [4, 3, 2, 1].map((p) =>
@@ -65,12 +101,16 @@ export function openEditor(
     content,
     desc,
     h('div', { class: 'ed-label' }, 'Due'),
-    h('div', { class: 'ed-row' }, due, clearDue),
+    due,
+    quickChips,
     dueHint,
     h('div', { class: 'ed-label' }, 'Priority'),
     h('div', { class: 'ed-row prio-row' }, prioButtons),
     h('div', { class: 'ed-label' }, 'Project'),
     project,
+    onFocus
+      ? h('button', { class: 'set-row ed-focus-btn', type: 'button', 'data-ed': 'focus' }, '\u25B6\uFE0E Focus on this task')
+      : null,
   );
   const backdrop = h('div', { class: 'sheet-backdrop' }, form);
   host.appendChild(backdrop);
@@ -86,6 +126,8 @@ export function openEditor(
     onClose();
   };
 
+  due.addEventListener('input', updateDueHint);
+
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) return close(); // tap outside the panel
     const prio = closest(e.target, '[data-prio]');
@@ -94,13 +136,24 @@ export function openEditor(
       syncPrio();
       return;
     }
+    const chip = closest(e.target, '[data-ed-due]');
+    if (chip) {
+      const kind = chip.getAttribute('data-ed-due');
+      const now = new Date();
+      if (kind === 'today') due.value = todayKey(now);
+      else if (kind === 'tomorrow') due.value = addDays(todayKey(now), 1);
+      else if (kind === 'next-week') due.value = nextMondayKey(now);
+      else if (kind === 'clear') due.value = '';
+      updateDueHint();
+      return;
+    }
     const act = closest(e.target, '[data-ed]');
     if (!act) return;
     const a = act.getAttribute('data-ed');
     if (a === 'cancel') close();
-    else if (a === 'clear-due') {
-      due.value = '';
-      due.focus();
+    else if (a === 'focus' && onFocus) {
+      close();
+      onFocus(id);
     }
   });
 

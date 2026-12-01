@@ -2,14 +2,17 @@
 // since a home-screen web app has no browser back button.
 import { colorHex } from '../colors.ts';
 import { todayKey } from '../dates.ts';
+import { loadParkedProjects } from '../store.ts';
 import type { SyncEngine } from '../sync.ts';
-import { counts, inboxProject, projectRows, projectTree, todayRows, upcomingRows } from '../views.ts';
+import type { Project } from '../types.ts';
+import { counts, inboxProject, partitionProjects, projectRows, projectTree, todayRows, upcomingRows } from '../views.ts';
 import type { Row } from '../views.ts';
 import { clear, closest, h } from './dom.ts';
 import { KeyedList } from './list.ts';
 import type { Keyed } from './list.ts';
 import { enableDayDrag } from './drag.ts';
 import { openEditor } from './editor.ts';
+import { createFocusController } from './focus.ts';
 import { openSettings } from './settings.ts';
 import { buildRow, dot, toModels } from './rows.ts';
 import type { RowModel } from './rows.ts';
@@ -24,6 +27,8 @@ interface NavModel extends Keyed {
   depth: number;
   active: boolean;
   heading: boolean;
+  toggle: boolean;
+  expanded: boolean;
 }
 
 const FOREGROUND_SYNC_AFTER_MS = 15000;
@@ -64,12 +69,15 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   );
   const scrim = h('div', { class: 'scrim', 'data-action': 'close-drawer' });
   const title = h('h1', { class: 'title' });
+  const todayBadge = h('span', { class: 'load-badge', hidden: true });
+  const titleWrap = h('div', { class: 'title-wrap' }, title, todayBadge);
+  const topbarAction = h('button', { class: 'topbar-btn', type: 'button', hidden: true });
   const status = h('span', { class: 'status' });
   const refreshBtn = h('button', { class: 'icon-btn refresh', type: 'button', 'aria-label': 'Refresh', 'data-action': 'refresh' },
     h('span', { class: 'glyph' }, '↻'));
   const topbar = h('header', { class: 'topbar' },
     h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Projects', 'data-action': 'open-drawer' }, '☰'),
-    title, status, refreshBtn);
+    titleWrap, topbarAction, status, refreshBtn);
   const input = h('input', {
     class: 'add-input', type: 'text', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'New task',
     placeholder: 'Add task: “Buy milk tomorrow 9am p1”',
@@ -89,10 +97,13 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     h('div', { class: 'add-opts' }, projectSelect, descToggle));
   let projectOptionsSig = '';
   let projectOptions: string[][] = [];
+  let topProjects: Project[] = [];
+  let parkedOpen = false;
   /** Days always shown in Upcoming; "Show 4 more weeks" extends it. */
   let upcomingDays = UPCOMING_DAYS;
   /** The open editor or settings panel; only one at a time. */
   let sheet: { close(): void } | null = null;
+  const focus = createFocusController(root, engine);
   const banner = h('div', { class: 'banner', hidden: true },
     h('span', null, 'Todoist rejected your API token. '),
     h('button', { class: 'link-btn', type: 'button', 'data-action': 'logout' }, 'Log out'));
@@ -100,7 +111,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   const empty = h('div', { class: 'empty', hidden: true });
   const moreDaysBtn = h('button', { class: 'more-btn', type: 'button', 'data-action': 'more-days', hidden: true }, 'Show 4 more weeks');
   const scroller = h('div', { class: 'scroll' }, list, moreDaysBtn, empty);
-  const main = h('main', { class: 'main' }, topbar, banner, addForm, scroller);
+  const main = h('main', { class: 'main' }, focus.bar, topbar, banner, addForm, scroller);
   const layout = h('div', { class: 'layout' }, sidebar, scrim, main);
   const toast = h('div', { class: 'toast', role: 'status', 'data-action': 'dismiss-toast' });
   root.appendChild(layout);
@@ -117,6 +128,14 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   const navKeyed = new KeyedList<NavModel>(navList, buildNav);
 
   function buildNav(m: NavModel): HTMLElement {
+    if (m.toggle) {
+      return h('button', {
+        class: 'sb-toggle',
+        type: 'button',
+        'data-action': 'toggle-parked',
+        'aria-expanded': m.expanded ? 'true' : 'false',
+      }, m.label);
+    }
     if (m.heading) return h('div', { class: 'sb-section' }, m.label);
     const a = h('a', { class: 'nav' + (m.active ? ' active' : ''), href: m.href },
       dot(m.color), h('span', { class: 'name' }, m.label), m.count ? h('span', { class: 'count' }, String(m.count)) : null);
@@ -125,7 +144,10 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   }
 
   function navModel(key: string, href: string, label: string, color: string, count: number, depth: number, active: boolean): NavModel {
-    return { key, href, label, color, count, depth, active, heading: false, sig: [label, color, count, depth, active].join('|') };
+    return {
+      key, href, label, color, count, depth, active, heading: false, toggle: false, expanded: false,
+      sig: [label, color, count, depth, active].join('|'),
+    };
   }
 
   // --- rendering ---
@@ -151,13 +173,30 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       navModel('today', '#/today', 'Today', '#058527', c.today, 0, route.name === 'today'),
       navModel('upcoming', '#/upcoming', 'Upcoming', '#692fc2', 0, 0, route.name === 'upcoming'),
       navModel('inbox', '#/inbox', 'Inbox', '#246fe0', inbox ? c.byProject[inbox.id] || 0 : 0, 0, route.name === 'inbox'),
-      { key: 'h:projects', sig: 'h', href: '', label: 'Projects', color: '', count: 0, depth: 0, active: false, heading: true },
+      { key: 'h:projects', sig: 'h', href: '', label: 'Projects', color: '', count: 0, depth: 0, active: false, heading: true, toggle: false, expanded: false },
     ];
     const tree = projectTree(st, c.byProject);
-    for (const e of tree) {
+    topProjects = [];
+    for (const e of tree) if (e.depth === 0) topProjects.push(e.project);
+    const part = partitionProjects(tree, loadParkedProjects());
+    for (const e of part.active) {
       const p = e.project;
       nav.push(navModel('p:' + p.id, '#/project/' + encodeURIComponent(p.id), p.name, colorHex(p.color), e.count, e.depth,
         route.name === 'project' && route.id === p.id));
+    }
+    if (part.parked.length) {
+      const toggleLabel = (parkedOpen ? '\u25BE' : '\u25B8') + ' Parked';
+      nav.push({
+        key: 'h:parked', sig: 't|' + parkedOpen, href: '', label: toggleLabel, color: '', count: 0, depth: 0,
+        active: false, heading: false, toggle: true, expanded: parkedOpen,
+      });
+      if (parkedOpen) {
+        for (const e of part.parked) {
+          const p = e.project;
+          nav.push(navModel('p:' + p.id, '#/project/' + encodeURIComponent(p.id), p.name, colorHex(p.color), e.count, e.depth,
+            route.name === 'project' && route.id === p.id));
+        }
+      }
     }
     navKeyed.update(nav);
 
@@ -198,6 +237,36 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       title.textContent = heading;
       document.title = heading + ' – Todoist Legacy';
     }
+    // Today load badge & topbar Focus/Check-in action
+    if (route.name === 'today' && c.today > 0) {
+      todayBadge.hidden = false;
+      todayBadge.textContent = c.today + ' left';
+      todayBadge.className = 'load-badge' + (c.today > 5 ? ' heavy' : '');
+    } else {
+      todayBadge.hidden = true;
+    }
+    let hasFocusableToday = false;
+    if (route.name === 'today') {
+      for (const r of rows) {
+        if (r.kind === 'task' && !engine.completing[r.item.id]) {
+          hasFocusableToday = true;
+          break;
+        }
+      }
+    }
+    if (route.name === 'today' && hasFocusableToday) {
+      topbarAction.hidden = false;
+      topbarAction.textContent = '\u25B6\uFE0E Focus next';
+      topbarAction.setAttribute('data-action', 'focus-next');
+    } else if (route.name === 'project' && st.projects[route.id]) {
+      topbarAction.hidden = false;
+      topbarAction.textContent = 'Check-in';
+      topbarAction.setAttribute('data-action', 'check-in');
+    } else {
+      topbarAction.hidden = true;
+      topbarAction.removeAttribute('data-action');
+    }
+
     rowsList.update(toModels(rows, {
       state: st, completing: engine.completing, today, nowMinutes: now.getHours() * 60 + now.getMinutes(),
     }));
@@ -213,6 +282,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     banner.hidden = !s.authError;
     addBtn.disabled = adding;
     addBtn.textContent = adding ? 'Adding…' : 'Add';
+
+    focus.syncView();
   }
 
   function showToast(msg: string): void {
@@ -266,14 +337,29 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       if (id) engine.complete(id);
       return;
     }
+    const focusBtn = closest(e.target, '.focus-btn');
+    if (focusBtn && list.contains(focusBtn)) {
+      const id = focusBtn.getAttribute('data-id');
+      if (id && !engine.completing[id]) focus.openTask(id);
+      return;
+    }
     // Tapping anywhere else on a task opens the editor.
     const row = closest(e.target, '.task');
     if (row && list.contains(row)) {
       const id = row.getAttribute('data-id');
       if (id && !engine.completing[id] && !sheet) {
-        sheet = openEditor(root, engine, id, projectOptions, () => {
-          sheet = null;
-        });
+        sheet = openEditor(
+          root,
+          engine,
+          id,
+          projectOptions,
+          () => {
+            sheet = null;
+          },
+          (taskId) => {
+            focus.openTask(taskId);
+          },
+        );
       }
       return;
     }
@@ -288,6 +374,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
         if (!sheet) {
           sheet = openSettings(root, {
             lastSync: engine.state.lastSync,
+            topProjects,
+            onParkedChange: () => scheduleRender(),
             onResync: () => engine.fullResync(),
             onLogout,
             onClose: () => {
@@ -295,6 +383,40 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
             },
           });
         }
+        break;
+      case 'focus-next': {
+        const today = todayKey();
+        const rows = todayRows(engine.state, engine.hidden, today);
+        for (const r of rows) {
+          if (r.kind === 'task' && !engine.completing[r.item.id]) {
+            focus.openTask(r.item.id);
+            break;
+          }
+        }
+        break;
+      }
+      case 'check-in':
+        if (route.name === 'project' && engine.state.projects[route.id]) {
+          focus.openProject(route.id);
+        }
+        break;
+      case 'move-overdue': {
+        const today = todayKey();
+        const rows = todayRows(engine.state, engine.hidden, today);
+        const ids: string[] = [];
+        for (const r of rows) {
+          if (r.kind === 'task' && r.depth === 0 && r.due && r.due.key < today && !engine.completing[r.item.id]) {
+            ids.push(r.item.id);
+          }
+        }
+        if (!ids.length) break;
+        if (ids.length > 1 && !window.confirm('Move all ' + ids.length + ' overdue tasks to Today?')) break;
+        engine.rescheduleMany(ids, today);
+        break;
+      }
+      case 'toggle-parked':
+        parkedOpen = !parkedOpen;
+        render();
         break;
       case 'logout':
         if (window.confirm('Log out and delete the token and all cached tasks from this device?')) onLogout();
@@ -406,6 +528,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   render();
 
   return function unmount(): void {
+    focus.destroy();
     root.removeEventListener('click', onClick);
     window.removeEventListener('hashchange', onHashChange);
     document.removeEventListener('visibilitychange', onVisibility);

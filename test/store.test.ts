@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applySync, descendantIds, emptyState } from '../src/store.ts';
+import { buildAddChildCommand, planReschedule, prepareRescheduleMany } from '../src/sync.ts';
 import type { Item, SyncResponse } from '../src/types.ts';
 import { item } from './fixtures.ts';
 
@@ -52,4 +53,66 @@ test('descendantIds walks subtasks', () => {
   const s = emptyState();
   for (const it of [item('a'), item('b', { parent_id: 'a' }), item('c', { parent_id: 'b' }), item('d')]) s.items[it.id] = it;
   assert.deepEqual(descendantIds(s, 'a').sort(), ['a', 'b', 'c']);
+});
+
+test('buildAddChildCommand builds item_add with temp_id and optional parent_id', () => {
+  const sub = buildAddChildCommand('parent1', 'proj1', 'Break it down', 'u1', 'tmp1');
+  assert.deepEqual(sub, {
+    type: 'item_add',
+    uuid: 'u1',
+    temp_id: 'tmp1',
+    args: { content: 'Break it down', project_id: 'proj1', parent_id: 'parent1' },
+  });
+
+  const root = buildAddChildCommand(null, 'proj1', 'Project step', 'u2', 'tmp2');
+  assert.deepEqual(root, {
+    type: 'item_add',
+    uuid: 'u2',
+    temp_id: 'tmp2',
+    args: { content: 'Project step', project_id: 'proj1' },
+  });
+});
+
+test('prepareRescheduleMany batches updates, preserves time & repeat, and snapshots before state', () => {
+  const s = emptyState();
+  s.items.a = item('a', { due: { date: '2026-11-28', string: 'Nov 28' } });
+  s.items.b = item('b', {
+    due: { date: '2026-11-29T09:30:00.000000', string: 'every day 9:30am', is_recurring: true, timezone: 'Europe/Berlin' },
+  });
+  s.items.c = item('c', { due: { date: '2026-12-01', string: 'today' } });
+
+  let seq = 0;
+  const prep = prepareRescheduleMany(s, ['a', 'b', 'a', 'c', 'missing'], '2026-12-01', () => 'u' + ++seq);
+
+  // Deduplicates 'a', skips 'c' (already on target day) and 'missing'
+  assert.equal(prep.cmds.length, 2);
+  assert.deepEqual(prep.cmds[0], {
+    type: 'item_update',
+    uuid: 'u1',
+    args: { id: 'a', due: { date: '2026-12-01' } },
+  });
+  assert.deepEqual(prep.cmds[1], {
+    type: 'item_update',
+    uuid: 'u2',
+    args: {
+      id: 'b',
+      due: {
+        date: '2026-12-01T09:30:00.000000',
+        timezone: 'Europe/Berlin',
+        string: 'every day 9:30am',
+        is_recurring: true,
+      },
+    },
+  });
+  // Cache updated optimistically
+  assert.equal(s.items.a.due && s.items.a.due.date, '2026-12-01');
+  assert.equal(s.items.b.due && s.items.b.due.date, '2026-12-01T09:30:00.000000');
+  assert.equal(s.items.b.due && s.items.b.due.is_recurring, true);
+  // Before snapshots untouched for rollback
+  assert.equal(prep.before.a.due && prep.before.a.due.date, '2026-11-28');
+  assert.equal(prep.before.b.due && prep.before.b.due.date, '2026-11-29T09:30:00.000000');
+  assert.deepEqual(prep.recurringChecks, [{ id: 'b', rule: 'every day 9:30am' }]);
+
+  // planReschedule returns null when already on target day
+  assert.equal(planReschedule(s.items.c, '2026-12-01'), null);
 });

@@ -5,7 +5,7 @@ import * as api from './api.ts';
 import { dueDateOnDay, parseDue } from './dates.ts';
 import { ApiError } from './api.ts';
 import { applySync, descendantIds, emptyState, removeItemTree, saveState, upsertItem } from './store.ts';
-import type { CacheState, Command, CommandError, Item, SyncResponse } from './types.ts';
+import type { CacheState, Command, CommandError, Due, Item, SyncResponse } from './types.ts';
 
 type CommandResult = 'ok' | CommandError;
 
@@ -42,6 +42,83 @@ export interface EditChanges {
 
 const COMPLETE_HIDE_DELAY_MS = 350;
 const SAVE_DELAY_MS = 400;
+
+export interface ReschedulePlan {
+  dueArgs: Record<string, unknown>;
+  nextDue: Due;
+  recurring: boolean;
+  rule: string;
+}
+
+export interface RescheduleBatch {
+  before: Record<string, Item>;
+  cmds: Command[];
+  recurringChecks: Array<{ id: string; rule: string }>;
+  firstTitle: string;
+}
+
+/** Builds a Sync API `item_add` command for a subtask (parentId set) or root project task. */
+export function buildAddChildCommand(
+  parentId: string | null,
+  projectId: string,
+  content: string,
+  cmdUuid: string,
+  tempId: string,
+): Command {
+  const args: Record<string, unknown> = { content, project_id: projectId };
+  if (parentId) args.parent_id = parentId;
+  return { type: 'item_add', uuid: cmdUuid, temp_id: tempId, args };
+}
+
+/** Computes the due-date update for moving `item` to `day`, preserving time of day and repeat rule. */
+export function planReschedule(item: Item, day: string): ReschedulePlan | null {
+  const old = item.due;
+  const info = parseDue(old);
+  if (info && info.key === day) return null;
+  const date = dueDateOnDay(old, day);
+  const recurring = !!(old && old.is_recurring);
+  const dueArgs: Record<string, unknown> = { date };
+  if (old && old.timezone) dueArgs.timezone = old.timezone;
+  if (recurring && old) {
+    dueArgs.string = old.string;
+    dueArgs.is_recurring = true;
+  }
+  const nextDue: Due = {
+    date,
+    timezone: old ? old.timezone || null : null,
+    string: recurring && old ? old.string : day,
+    is_recurring: recurring,
+  };
+  return { dueArgs, nextDue, recurring, rule: recurring && old ? old.string || '' : '' };
+}
+
+/** Applies optimistic reschedules for `ids` onto `state` and returns snapshots + sync commands. */
+export function prepareRescheduleMany(
+  state: CacheState,
+  ids: string[],
+  day: string,
+  makeUuid: () => string,
+): RescheduleBatch {
+  const seen: Record<string, true> = {};
+  const before: Record<string, Item> = {};
+  const cmds: Command[] = [];
+  const recurringChecks: Array<{ id: string; rule: string }> = [];
+  let firstTitle = '';
+  for (const id of ids) {
+    if (seen[id]) continue;
+    seen[id] = true;
+    const item = state.items[id];
+    if (!item) continue;
+    const plan = planReschedule(item, day);
+    if (!plan) continue;
+    if (!firstTitle) firstTitle = item.content;
+    before[id] = JSON.parse(JSON.stringify(item));
+    item.due = plan.nextDue;
+    cmds.push({ type: 'item_update', uuid: makeUuid(), args: { id, due: plan.dueArgs } });
+    if (plan.recurring) recurringChecks.push({ id, rule: plan.rule });
+  }
+  return { before, cmds, recurringChecks, firstTitle };
+}
 
 function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -194,27 +271,32 @@ export class SyncEngine {
   private command(cmd: Command): Promise<CommandResult> {
     return new Promise<CommandResult>((resolve, reject) => {
       this.pending.push({ cmd, resolve, reject });
-      if (this.queuedFlush) return;
-      this.queuedFlush = this.enqueue(() => {
-        this.queuedFlush = null;
-        const batch = this.pending.splice(0, 100);
-        if (!batch.length) return Promise.resolve();
-        return this.run(async () => {
-          let res: SyncResponse;
-          try {
-            res = await this.roundTrip(batch.map((p) => p.cmd));
-          } catch (e) {
-            for (const p of batch) p.reject(e);
-            throw e;
-          }
-          const st = res.sync_status || {};
-          for (const p of batch) {
-            const r = st[p.cmd.uuid];
-            p.resolve(r === undefined ? { error: 'no result from server' } : r);
-          }
-        });
-      }).catch(() => undefined);
+      this.scheduleFlush();
     });
+  }
+
+  private scheduleFlush(): void {
+    if (this.queuedFlush) return;
+    this.queuedFlush = this.enqueue(() => {
+      this.queuedFlush = null;
+      const batch = this.pending.splice(0, 100);
+      if (!batch.length) return Promise.resolve();
+      if (this.pending.length) this.scheduleFlush();
+      return this.run(async () => {
+        let res: SyncResponse;
+        try {
+          res = await this.roundTrip(batch.map((p) => p.cmd));
+        } catch (e) {
+          for (const p of batch) p.reject(e);
+          throw e;
+        }
+        const st = res.sync_status || {};
+        for (const p of batch) {
+          const r = st[p.cmd.uuid];
+          p.resolve(r === undefined ? { error: 'no result from server' } : r);
+        }
+      });
+    }).catch(() => undefined);
   }
 
   /** Complete a task with an optimistic UI update; rolled back if Todoist rejects it. */
@@ -301,6 +383,31 @@ export class SyncEngine {
     );
   }
 
+  /** Add a child task under `parentId` (or a root task in `projectId` when `parentId` is null). */
+  addChild(parentId: string | null, projectId: string, content: string): Promise<void> {
+    const tempId = api.uuid();
+    const cmd = buildAddChildCommand(parentId, projectId, content, api.uuid(), tempId);
+    return this.enqueue(() => this.run(() => this.roundTrip([cmd]))).then((res) => {
+      const st = res.sync_status || {};
+      const r = st[cmd.uuid];
+      if (r !== 'ok') {
+        const msg = r ? commandErrorMessage(r) : 'no result from server';
+        this.say('Couldn’t add “' + content + '”: ' + msg);
+        throw new Error(msg);
+      }
+      const realId = res.temp_id_mapping && res.temp_id_mapping[tempId];
+      if (realId && !this.state.items[realId]) {
+        upsertItem(this.state, {
+          id: realId, project_id: projectId, section_id: null, parent_id: parentId,
+          content, description: '', priority: 1, due: null, labels: [],
+          child_order: 0, day_order: -1, checked: false, is_deleted: false,
+        });
+        this.scheduleSave();
+        this.emit();
+      }
+    });
+  }
+
   /**
    * Edit a task optimistically. Only fields that differ from the cached task are sent, so saving
    * a recurring task without touching its date never resets the recurrence.
@@ -363,28 +470,20 @@ export class SyncEngine {
    * so nothing changes silently.
    */
   reschedule(id: string, day: string): void {
-    const item = this.state.items[id];
-    if (!item) return;
-    const old = item.due;
-    const info = parseDue(old);
-    if (info && info.key === day) return;
-    const before: Record<string, Item> = { [id]: JSON.parse(JSON.stringify(item)) };
+    this.rescheduleMany([id], day);
+  }
 
-    const date = dueDateOnDay(old, day);
-    const recurring = !!(old && old.is_recurring);
-    const due: Record<string, unknown> = { date };
-    if (old && old.timezone) due.timezone = old.timezone;
-    if (recurring && old) {
-      due.string = old.string;
-      due.is_recurring = true;
-    }
-    item.due = { date, timezone: old ? old.timezone || null : null, string: recurring && old ? old.string : day, is_recurring: recurring };
-
-    const rule = recurring && old ? old.string || '' : '';
-    this.sendOptimistic(item.content, before, [{ type: 'item_update', uuid: api.uuid(), args: { id, due } }], () => {
-      const now = this.state.items[id];
-      if (recurring && now && now.due && !now.due.is_recurring) {
-        this.say('Todoist removed the repeat from “' + now.content + '”. Open it and set the date to “' + rule + '” again.');
+  /** Batch-reschedule multiple tasks to `day` in a single sync request, preserving time & repeat. */
+  rescheduleMany(ids: string[], day: string): void {
+    const prep = prepareRescheduleMany(this.state, ids, day, api.uuid);
+    if (!prep.cmds.length) return;
+    const label = prep.cmds.length === 1 ? prep.firstTitle : prep.cmds.length + ' tasks';
+    this.sendOptimistic(label, prep.before, prep.cmds, () => {
+      for (const chk of prep.recurringChecks) {
+        const now = this.state.items[chk.id];
+        if (now && now.due && !now.due.is_recurring) {
+          this.say('Todoist removed the repeat from “' + now.content + '”. Open it and set the date to “' + chk.rule + '” again.');
+        }
       }
     });
   }

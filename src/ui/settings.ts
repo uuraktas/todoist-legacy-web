@@ -1,11 +1,19 @@
-// Settings panel (same sheet style as the task editor): appearance, sync and account.
+// Settings panel (same sheet style as the task editor): appearance, focus, parked projects, sync and account.
+import { colorHex } from '../colors.ts';
+import { loadFocusSound, saveFocusSound } from '../focus-timer.ts';
+import { loadParkedProjects, saveParkedProjects } from '../store.ts';
 import { getThemePref, setThemePref } from '../theme.ts';
 import type { ThemePref } from '../theme.ts';
+import type { Project } from '../types.ts';
 import { closest, h } from './dom.ts';
+import { dot } from './rows.ts';
 
 export interface SettingsOptions {
   /** ms timestamp of the last successful sync, 0 if never. */
   lastSync: number;
+  /** Top-level non-Inbox projects available to park. */
+  topProjects: Project[];
+  onParkedChange: () => void;
   onResync: () => void;
   onLogout: () => void;
   onClose: () => void;
@@ -35,6 +43,48 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
   };
   syncThemeButtons();
 
+  // Focus chime On/Off (`tl:sound`)
+  const soundButtons = [
+    h('button', { type: 'button', 'data-set-sound': '1' }, 'On'),
+    h('button', { type: 'button', 'data-set-sound': '0' }, 'Off'),
+  ];
+  const syncSoundButtons = () => {
+    const on = loadFocusSound();
+    soundButtons[0].className = on ? 'on' : '';
+    soundButtons[0].setAttribute('aria-pressed', on ? 'true' : 'false');
+    soundButtons[1].className = !on ? 'on' : '';
+    soundButtons[1].setAttribute('aria-pressed', !on ? 'true' : 'false');
+  };
+  syncSoundButtons();
+
+  // Parked projects (`tl:parked`)
+  let parkedIds = loadParkedProjects();
+  const isParked = (id: string) => parkedIds.indexOf(id) >= 0;
+  const parkButtons: HTMLElement[] = [];
+  const parkRows = opts.topProjects.map((p) => {
+    const stateEl = h('span', { class: 'park-state' });
+    const btn = h(
+      'button',
+      { class: 'set-row park-row', type: 'button', 'data-set-park': p.id },
+      dot(colorHex(p.color)),
+      h('span', { class: 'park-name' }, p.name),
+      stateEl,
+    );
+    parkButtons.push(btn);
+    return btn;
+  });
+  const syncParkButtons = () => {
+    for (const b of parkButtons) {
+      const id = b.getAttribute('data-set-park') || '';
+      const on = isParked(id);
+      b.className = 'set-row park-row' + (on ? ' parked' : '');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const st = b.querySelector('.park-state');
+      if (st) st.textContent = on ? 'Parked' : 'Visible';
+    }
+  };
+  syncParkButtons();
+
   const panel = h('div', { class: 'sheet settings', role: 'dialog', 'aria-label': 'Settings' },
     h('div', { class: 'sheet-head' },
       h('span', { class: 'sheet-spacer' }),
@@ -43,6 +93,14 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
     h('div', { class: 'ed-label' }, 'Appearance'),
     h('div', { class: 'theme-seg', role: 'group', 'aria-label': 'Theme' }, themeButtons),
     h('div', { class: 'ed-hint' }, 'iOS 12 has no system dark mode, so Auto is light there.'),
+    h('div', { class: 'ed-label' }, 'Focus chime'),
+    h('div', { class: 'theme-seg', role: 'group', 'aria-label': 'Focus chime' }, soundButtons),
+    h('div', { class: 'ed-hint' }, 'Plays a soft chime when a Focus timer finishes.'),
+    h('div', { class: 'ed-label' }, 'Parked projects'),
+    parkRows.length
+      ? h('div', { class: 'park-list' }, parkRows)
+      : h('div', { class: 'set-note' }, 'No projects to park.'),
+    h('div', { class: 'ed-hint' }, 'Parked projects move into a collapsed drawer at the bottom of the sidebar, while staying available in project pickers.'),
     h('div', { class: 'ed-label' }, 'Sync'),
     h('div', { class: 'set-note' }, formatSynced(opts.lastSync)),
     h('button', { class: 'set-row', type: 'button', 'data-set': 'resync' }, 'Full resync'),
@@ -58,6 +116,8 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
   const close = () => {
     if (closed) return;
     closed = true;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.blur) active.blur();
     if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     opts.onClose();
   };
@@ -68,6 +128,25 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
     if (theme) {
       setThemePref(theme.getAttribute('data-set-theme') as ThemePref);
       syncThemeButtons();
+      return;
+    }
+    const sound = closest(e.target, '[data-set-sound]');
+    if (sound) {
+      saveFocusSound(sound.getAttribute('data-set-sound') === '1');
+      syncSoundButtons();
+      return;
+    }
+    const park = closest(e.target, '[data-set-park]');
+    if (park) {
+      const pid = park.getAttribute('data-set-park');
+      if (pid) {
+        const idx = parkedIds.indexOf(pid);
+        if (idx >= 0) parkedIds = parkedIds.filter((x) => x !== pid);
+        else parkedIds = parkedIds.concat([pid]);
+        saveParkedProjects(parkedIds);
+        syncParkButtons();
+        opts.onParkedChange();
+      }
       return;
     }
     const act = closest(e.target, '[data-set]');

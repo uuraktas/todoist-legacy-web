@@ -4,6 +4,7 @@ import type { CacheState, Item, Label, Project, Section, SyncResponse } from './
 const VERSION = 'v1';
 const KEY_STATE = 'tl:' + VERSION + ':state';
 const KEY_TOKEN = 'tl:token';
+const KEY_PARKED = 'tl:parked';
 const PREFIX = 'tl:';
 
 export function emptyState(): CacheState {
@@ -176,6 +177,33 @@ export function saveState(state: CacheState): boolean {
       /* ignore */
     }
     return false;
+  }
+}
+
+export function loadParkedProjects(): string[] {
+  const s = storage();
+  if (!s) return [];
+  try {
+    const raw = s.getItem(KEY_PARKED);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    const out: string[] = [];
+    for (const x of arr) if (typeof x === 'string') out.push(x);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveParkedProjects(ids: string[]): void {
+  const s = storage();
+  if (!s) return;
+  try {
+    if (ids.length) s.setItem(KEY_PARKED, JSON.stringify(ids));
+    else s.removeItem(KEY_PARKED);
+  } catch {
+    /* ignore */
   }
 }
 
