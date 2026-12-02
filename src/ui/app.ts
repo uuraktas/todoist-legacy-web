@@ -14,6 +14,7 @@ import { enableDayDrag } from './drag.ts';
 import { openEditor } from './editor.ts';
 import { createFocusController } from './focus.ts';
 import { openSettings } from './settings.ts';
+import type { SettingsHandle } from './settings.ts';
 import { buildRow, dot, toModels } from './rows.ts';
 import type { RowModel } from './rows.ts';
 
@@ -103,6 +104,8 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
   let upcomingDays = UPCOMING_DAYS;
   /** The open editor or settings panel; only one at a time. */
   let sheet: { close(): void } | null = null;
+  /** The settings panel while it is open (it is also `sheet`), kept so renders can refresh it. */
+  let settings: SettingsHandle | null = null;
   const focus = createFocusController(root, engine);
   const banner = h('div', { class: 'banner', hidden: true },
     h('span', null, 'Todoist rejected your API token. '),
@@ -178,6 +181,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
     const tree = projectTree(st, c.byProject);
     topProjects = [];
     for (const e of tree) if (e.depth === 0) topProjects.push(e.project);
+    if (settings) settings.setProjects(topProjects);
     const part = partitionProjects(tree, loadParkedProjects());
     for (const e of part.active) {
       const p = e.project;
@@ -372,7 +376,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
       case 'settings':
         setDrawer(false);
         if (!sheet) {
-          sheet = openSettings(root, {
+          sheet = settings = openSettings(root, {
             lastSync: engine.state.lastSync,
             topProjects,
             onParkedChange: () => scheduleRender(),
@@ -380,6 +384,7 @@ export function mountApp(root: HTMLElement, engine: SyncEngine, onLogout: () => 
             onLogout,
             onClose: () => {
               sheet = null;
+              settings = null;
             },
           });
         }

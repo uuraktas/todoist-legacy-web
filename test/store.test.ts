@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applySync, descendantIds, emptyState } from '../src/store.ts';
-import { buildAddChildCommand, planReschedule, prepareRescheduleMany } from '../src/sync.ts';
+import { buildAddChildCommand, hasChanges, localDue, planReschedule, prepareRescheduleMany } from '../src/sync.ts';
 import type { Item, SyncResponse } from '../src/types.ts';
 import { item } from './fixtures.ts';
 
@@ -53,6 +53,29 @@ test('descendantIds walks subtasks', () => {
   const s = emptyState();
   for (const it of [item('a'), item('b', { parent_id: 'a' }), item('c', { parent_id: 'b' }), item('d')]) s.items[it.id] = it;
   assert.deepEqual(descendantIds(s, 'a').sort(), ['a', 'b', 'c']);
+});
+
+test('descendantIds terminates on a cyclic parent_id chain', () => {
+  const s = emptyState();
+  for (const it of [item('a', { parent_id: 'c' }), item('b', { parent_id: 'a' }), item('c', { parent_id: 'b' }), item('d', { parent_id: 'a' })]) {
+    s.items[it.id] = it;
+  }
+  assert.deepEqual(descendantIds(s, 'a').sort(), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(descendantIds(s, 'x'), ['x'], 'unknown id is returned alone');
+});
+
+test('hasChanges: only responses that touch cached records count', () => {
+  assert.equal(hasChanges({ sync_token: 't', full_sync: false }), false);
+  assert.equal(hasChanges({ sync_token: 't', full_sync: false, items: [], projects: [] }), false);
+  assert.equal(hasChanges({ sync_token: 't', full_sync: true }), true);
+  assert.equal(hasChanges({ sync_token: 't', full_sync: false, labels: [{ id: 'l', name: 'x', color: 'red', item_order: 0, is_deleted: true }] }), true);
+});
+
+test('localDue: dates the editor can parse become an optimistic due, natural language does not', () => {
+  assert.deepEqual(localDue('2026-12-05'), { date: '2026-12-05', timezone: null, string: '2026-12-05', is_recurring: false });
+  assert.deepEqual(localDue('2026-12-05T09:30'), { date: '2026-12-05T09:30', timezone: null, string: '2026-12-05T09:30', is_recurring: false });
+  assert.equal(localDue('next friday'), null);
+  assert.equal(localDue('every monday 9am'), null);
 });
 
 test('buildAddChildCommand builds item_add with temp_id and optional parent_id', () => {

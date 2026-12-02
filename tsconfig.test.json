@@ -1,0 +1,9 @@
+{
+  // Typechecks the tests too. Node only strips types when running them, so without this a type
+  // error in test/ would go unnoticed until it broke at runtime.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src", "sw", "test"]
+}

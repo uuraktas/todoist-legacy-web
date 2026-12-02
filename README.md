@@ -63,6 +63,11 @@ delete the note afterwards.
 The token stays in `localStorage` and only ever goes to `api.todoist.com`. There's no server.
 **Log out & clear data** in Settings wipes it, along with the cache.
 
+`localStorage` is shared by everything on the same origin (scheme + host), whatever the path. On GitHub Pages every
+project site of an account lives on the same `<user>.github.io` origin, so any other Pages site on that account can
+read the token. If you host other pages there (especially ones with third-party scripts), serve this app from its own
+origin instead: a custom domain or subdomain for the repo, or Cloudflare Pages.
+
 ## How it works
 
 - **Sync** (`src/sync.ts`, `src/store.ts`): one full sync via `POST /api/v1/sync`, then incremental syncs with the
@@ -80,7 +85,8 @@ The token stays in `localStorage` and only ever goes to `api.todoist.com`. There
 - **Updates** (`src/update.ts`): iOS 12 rarely relaunches a Home Screen app, so the app checks for a new version each
   time it comes to the foreground and reloads once it's installed. If you're mid-typing, it waits until you leave the app.
 - **Security**: `src/api.ts` refuses to send the token anywhere but `https://api.todoist.com`. The CSP's
-  `connect-src` says the same. Task text only ever reaches the DOM as text nodes, never `innerHTML`.
+  `connect-src` says the same. Task text only ever reaches the DOM as text nodes, never `innerHTML`. The token sits in
+  `localStorage` without an expiry, readable by any page on the same origin; see the note on shared origins above.
 
 ## Staying Safari 12 compatible
 

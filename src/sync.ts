@@ -120,6 +120,24 @@ export function prepareRescheduleMany(
   return { before, cmds, recurringChecks, firstTitle };
 }
 
+/** True if a sync response carries anything that changes the cached records. */
+export function hasChanges(res: SyncResponse): boolean {
+  if (res.full_sync) return true;
+  const lists = [res.items, res.projects, res.sections, res.labels];
+  for (const l of lists) if (l && l.length) return true;
+  return false;
+}
+
+/**
+ * The optimistic `due` for a due string the editor sends, when it can be understood locally
+ * ("YYYY-MM-DD", as set by the date chips, optionally with a time). Natural language ("next friday")
+ * is parsed by Todoist in the account's language, so it returns null and the server's answer is used.
+ */
+export function localDue(dueString: string): Due | null {
+  if (!parseDue({ date: dueString })) return null;
+  return { date: dueString, timezone: null, string: dueString, is_recurring: false };
+}
+
 function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   return 'Something went wrong';
@@ -145,6 +163,10 @@ export class SyncEngine {
   private listeners: Array<() => void> = [];
   private messageListeners: Array<(msg: string) => void> = [];
   private saveTimer = 0;
+  /** The in-memory cache has changes that are not in localStorage yet. */
+  private dirty = false;
+  /** The user was told that saving failed; reset by the next successful save. */
+  private saveWarned = false;
   private stopped = false;
 
   constructor(token: string, cached: CacheState | null) {
@@ -179,13 +201,24 @@ export class SyncEngine {
   }
 
   private scheduleSave(): void {
+    this.dirty = true;
     window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.saveNow(), SAVE_DELAY_MS);
   }
 
+  /** Persists the cache if it changed since the last successful save. */
   saveNow(): void {
     window.clearTimeout(this.saveTimer);
-    if (!this.stopped) saveState(this.state);
+    if (this.stopped || !this.dirty) return;
+    const ok = saveState(this.state);
+    this.dirty = !ok;
+    if (ok) {
+      this.saveWarned = false;
+    } else if (!this.saveWarned && this.messageListeners.length) {
+      // Usually Safari's ~5 MB localStorage quota. Say it once (until a save works again).
+      this.saveWarned = true;
+      this.say('Couldn’t save your tasks for offline use on this device (storage is full or unavailable). They’ll download again on the next launch.');
+    }
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -214,7 +247,10 @@ export class SyncEngine {
     }
     if (this.stopped) throw new Error('stopped');
     this.state = applySync(this.state, res);
-    this.scheduleSave();
+    // Serializing the whole cache is expensive on old iPads; skip it when nothing changed. The
+    // persisted sync_token may then lag behind, which is fine: an older token still yields every
+    // change since then (and a rejected one falls back to a full sync).
+    if (commands.length || hasChanges(res)) this.scheduleSave();
     return res;
   }
 
@@ -259,11 +295,14 @@ export class SyncEngine {
     return this.queuedRead;
   }
 
-  /** Forget the sync token and cached data, then do a full sync. */
+  /**
+   * Forget the sync token, then do a full sync. The cached data stays visible (and persisted) until
+   * the full sync succeeds: applySync replaces every collection a full sync returns, so stale records
+   * still disappear, but a failed resync never leaves the user with an empty app.
+   */
   fullResync(): Promise<void> {
     return this.enqueue(async () => {
-      this.state = emptyState();
-      this.emit();
+      this.state = { ...this.state, syncToken: '*' };
     }).then(() => this.sync());
   }
 
@@ -443,7 +482,12 @@ export class SyncEngine {
       if (ch.dueString !== current) {
         // Todoist parses the string in the user's language; null removes the date.
         args.due = ch.dueString ? { string: ch.dueString } : null;
+        // Show the new date right away when it can be parsed locally; the snapshot above covers rollback.
         if (!ch.dueString) item.due = null;
+        else {
+          const due = localDue(ch.dueString);
+          if (due) item.due = due;
+        }
         changed = true;
       }
     }

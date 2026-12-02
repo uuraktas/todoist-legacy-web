@@ -112,3 +112,15 @@ test('partitionProjects separates parked projects and their descendants from act
   assert.deepEqual(sub.active.map((e) => e.project.id), ['p2', 'p5']);
   assert.deepEqual(sub.parked.map((e) => e.project.id), ['p3', 'p4']);
 });
+
+test('project: a cyclic parent_id chain neither hangs nor duplicates rows', () => {
+  const s = state([
+    item('root', { project_id: 'p2' }),
+    item('kid', { project_id: 'p2', parent_id: 'root' }),
+    item('x', { project_id: 'p2', parent_id: 'y' }),
+    item('y', { project_id: 'p2', parent_id: 'x' }),
+  ]);
+  const ks = keys(projectRows(s, {}, 'p2'));
+  assert.deepEqual(ks.filter((k) => k === 'root' || k === 'kid'), ['root', 'kid']);
+  assert.equal(new Set(ks).size, ks.length);
+});

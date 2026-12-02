@@ -101,17 +101,27 @@ export function removeItemTree(state: CacheState, id: string): void {
   for (const d of descendantIds(state, id)) delete state.items[d];
 }
 
-/** id plus the ids of all its subtasks, recursively. */
+/**
+ * id plus the ids of all its subtasks, recursively. Each id appears once, so a corrupt cyclic
+ * parent_id chain ends the walk instead of looping forever.
+ */
 export function descendantIds(state: CacheState, id: string): string[] {
   const children: Record<string, string[]> = {};
   for (const k in state.items) {
     const p = state.items[k].parent_id;
     if (p) (children[p] || (children[p] = [])).push(k);
   }
+  const seen: Record<string, true> = {};
+  seen[id] = true;
   const out = [id];
   for (let i = 0; i < out.length; i++) {
     const c = children[out[i]];
-    if (c) out.push(...c);
+    if (!c) continue;
+    for (const k of c) {
+      if (seen[k]) continue;
+      seen[k] = true;
+      out.push(k);
+    }
   }
   return out;
 }

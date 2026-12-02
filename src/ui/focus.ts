@@ -115,11 +115,16 @@ function collectSubtasks(state: CacheState, hidden: Record<string, true>, rootId
   }
   const cmp = (a: Item, b: Item) => a.child_order - b.child_order;
   const out: SubEntry[] = [];
+  // A corrupt cyclic parent_id chain would otherwise recurse until the stack overflows.
+  const seen: Record<string, true> = {};
+  seen[rootId] = true;
   const visit = (parentId: string, depth: number) => {
     const kids = children[parentId];
     if (!kids) return;
     kids.sort(cmp);
     for (const k of kids) {
+      if (seen[k.id]) continue;
+      seen[k.id] = true;
       out.push({ item: k, depth });
       visit(k.id, depth + 1);
     }

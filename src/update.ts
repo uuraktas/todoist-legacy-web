@@ -6,11 +6,15 @@
 
 const CHECK_EVERY_MS = 60 * 1000;
 
-/** True while reloading would throw away something the user is in the middle of. */
+/**
+ * True while reloading would interrupt the user: a sheet (task editor, settings) is open, or a text
+ * field has focus. An empty focused field counts too: the user has just tapped it to start typing,
+ * and a reload would pull the keyboard away mid-word.
+ */
 function isBusy(): boolean {
-  if (document.querySelector('.sheet')) return true; // task editor open
-  const a = document.activeElement as HTMLInputElement | null;
-  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && !!a.value;
+  if (document.querySelector('.sheet')) return true;
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
 }
 
 export function registerServiceWorker(): void {
@@ -31,6 +35,8 @@ export function registerServiceWorker(): void {
       reload();
       return;
     }
+    // Deliberately no timeout: the reload waits for the next time the app is backgrounded, however
+    // long that takes, so it always happens out of sight. Until then the old version keeps running.
     const whenHidden = () => {
       if (document.visibilityState === 'hidden') {
         document.removeEventListener('visibilitychange', whenHidden);

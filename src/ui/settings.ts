@@ -5,7 +5,7 @@ import { loadParkedProjects, saveParkedProjects } from '../store.ts';
 import { getThemePref, setThemePref } from '../theme.ts';
 import type { ThemePref } from '../theme.ts';
 import type { Project } from '../types.ts';
-import { closest, h } from './dom.ts';
+import { clear, closest, h } from './dom.ts';
 import { dot } from './rows.ts';
 
 export interface SettingsOptions {
@@ -21,6 +21,8 @@ export interface SettingsOptions {
 
 export interface SettingsHandle {
   close(): void;
+  /** Refreshes the parked-projects list (no-op when nothing changed). */
+  setProjects(projects: Project[]): void;
 }
 
 const THEMES: Array<[ThemePref, string]> = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
@@ -60,19 +62,31 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
   // Parked projects (`tl:parked`)
   let parkedIds = loadParkedProjects();
   const isParked = (id: string) => parkedIds.indexOf(id) >= 0;
-  const parkButtons: HTMLElement[] = [];
-  const parkRows = opts.topProjects.map((p) => {
-    const stateEl = h('span', { class: 'park-state' });
-    const btn = h(
-      'button',
-      { class: 'set-row park-row', type: 'button', 'data-set-park': p.id },
-      dot(colorHex(p.color)),
-      h('span', { class: 'park-name' }, p.name),
-      stateEl,
+  let parkButtons: HTMLElement[] = [];
+  let parkSig = '';
+  const parkHost = h('div', null);
+  /** (Re)builds the park list; called again whenever a sync changes the projects while the sheet is open. */
+  const setProjects = (projects: Project[]) => {
+    const sig = JSON.stringify(projects.map((p) => [p.id, p.name, p.color]));
+    if (sig === parkSig) return;
+    parkSig = sig;
+    parkButtons = projects.map((p) =>
+      h(
+        'button',
+        { class: 'set-row park-row', type: 'button', 'data-set-park': p.id },
+        dot(colorHex(p.color)),
+        h('span', { class: 'park-name' }, p.name),
+        h('span', { class: 'park-state' }),
+      ),
     );
-    parkButtons.push(btn);
-    return btn;
-  });
+    clear(parkHost);
+    parkHost.appendChild(
+      parkButtons.length
+        ? h('div', { class: 'park-list' }, parkButtons)
+        : h('div', { class: 'set-note' }, 'No projects to park.'),
+    );
+    syncParkButtons();
+  };
   const syncParkButtons = () => {
     for (const b of parkButtons) {
       const id = b.getAttribute('data-set-park') || '';
@@ -83,7 +97,7 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
       if (st) st.textContent = on ? 'Parked' : 'Visible';
     }
   };
-  syncParkButtons();
+  setProjects(opts.topProjects);
 
   const panel = h('div', { class: 'sheet settings', role: 'dialog', 'aria-label': 'Settings' },
     h('div', { class: 'sheet-head' },
@@ -97,9 +111,7 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
     h('div', { class: 'theme-seg', role: 'group', 'aria-label': 'Focus chime' }, soundButtons),
     h('div', { class: 'ed-hint' }, 'Plays a soft chime when a Focus timer finishes.'),
     h('div', { class: 'ed-label' }, 'Parked projects'),
-    parkRows.length
-      ? h('div', { class: 'park-list' }, parkRows)
-      : h('div', { class: 'set-note' }, 'No projects to park.'),
+    parkHost,
     h('div', { class: 'ed-hint' }, 'Parked projects move into a collapsed drawer at the bottom of the sidebar, while staying available in project pickers.'),
     h('div', { class: 'ed-label' }, 'Sync'),
     h('div', { class: 'set-note' }, formatSynced(opts.lastSync)),
@@ -170,5 +182,5 @@ export function openSettings(host: HTMLElement, opts: SettingsOptions): Settings
     }
   });
 
-  return { close };
+  return { close, setProjects };
 }

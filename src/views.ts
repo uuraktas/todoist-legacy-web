@@ -69,7 +69,12 @@ function treeRows(
   }
   roots.sort(cmpRoot);
   const rows: TaskRow[] = [];
+  // Only roots start a walk, so a cyclic parent_id chain can't be reached from here today; the
+  // guard keeps it that way if the root selection ever changes.
+  const seen: Record<string, true> = {};
   const visit = (it: Item, depth: number) => {
+    if (seen[it.id]) return;
+    seen[it.id] = true;
     rows.push({ kind: 'task', key: it.id, item: it, depth, due: dueCache[it.id], showProject: showProject && depth === 0 });
     const kids = children[it.id];
     if (kids) {
